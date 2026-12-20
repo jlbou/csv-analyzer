@@ -9,11 +9,13 @@ show what is ready (column names, then types, then the rest) instead of a long w
 
     queued -> reading -> types -> converting -> done          (or -> error)
 
-    <root>/<id>/upload.bin      the file as sent (deleted once read)
+    <root>/<id>/upload.bin      the file as sent, kept as long as the analysis so it can be
+                                read again with other choices (separator, encoding,
+                                header row, decimal separator): see reread()
     <root>/<id>/raw.parquet     the file as read: every value still text
     <root>/<id>/typed.parquet   the same data converted to the chosen column types
-    <root>/<id>/sheets/<n>.parquet  spreadsheets: every sheet with data, as read, so the
-                                visitor can switch sheets once the file itself is gone
+    <root>/<id>/sheets/<n>.parquet  spreadsheets: every sheet with data, as read, so
+                                switching sheets doesn't read the whole file again
     <root>/<id>/meta.json       status, file name, encoding, separator (or sheet and the
                                 row its header is on), types, failures
 """
@@ -28,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, load_csv
+from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, ReadOptions, load_csv
 from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types
 
 IDLE_TTL = 30 * 60  # seconds after the last click
@@ -51,11 +53,14 @@ class Analysis:
     sheets: list[str] = field(default_factory=list)  # ...and every sheet with data
     header_row: int | None = None    # the row the table's header is on (1 = first row)
     ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_commas
+    options: dict = field(default_factory=dict)      # what the visitor chose instead of guesses (ReadOptions)
+    can_reread: bool = False                         # the file is kept: it can be read again
 
     @classmethod
     def from_meta(cls, analysis_id: str, meta: dict, types, failed, df) -> "Analysis":
         return cls(analysis_id, meta["name"], meta.get("encoding"), meta.get("separator"), types, failed, df,
-                   meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"), meta.get("ambiguous", {}))
+                   meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"), meta.get("ambiguous", {}),
+                   meta.get("options", {}), meta.get("source_kept", False))
 
 
 @dataclass
@@ -83,6 +88,7 @@ class Progress:
     columns: list[str] | None = None
     types: dict[str, ColumnType] | None = None
     error: str | None = None
+    previous: str | None = None  # read again from this analysis, with other choices
 
 
 class AnalysisStore:
@@ -122,17 +128,19 @@ class AnalysisStore:
         try:
             self._set(folder, meta, status="reading")
             start = clock()
-            loaded = load_csv((folder / "upload.bin").read_bytes(), self.max_file_bytes)
+            options = ReadOptions.from_dict(meta.get("options"))
+            loaded = load_csv((folder / "upload.bin").read_bytes(), self.max_file_bytes,
+                              sheet=meta.get("sheet"), options=options)
             timings.append(("read_csv", clock() - start))
             raw = loaded.df
             raw.to_parquet(folder / "raw.parquet", index=False)
-            source = {"encoding": loaded.encoding, "separator": loaded.separator}
+            source = {"encoding": loaded.encoding, "separator": loaded.separator, "header_row": loaded.header_row}
             if loaded.is_spreadsheet:
                 self._save_sheets(folder, loaded.sheets)
                 source = {"sheet": loaded.sheet, "sheets": list(loaded.sheets), "header_row": loaded.header_row,
                           "header_rows": {name: s.header_row for name, s in loaded.sheets.items()}}
-            (folder / "upload.bin").unlink(missing_ok=True)
-            self._set(folder, meta, status="types", rows=len(raw), columns=[str(c) for c in raw.columns], **source)
+            self._set(folder, meta, status="types", rows=len(raw), columns=[str(c) for c in raw.columns],
+                      source_kept=True, **source)
             self._type(folder, meta, raw, timings)
         except CSVLoadError as e:
             (folder / "upload.bin").unlink(missing_ok=True)
@@ -161,16 +169,19 @@ class AnalysisStore:
 
     def _type(self, folder: Path, meta: dict, raw: pd.DataFrame, timings: list) -> None:
         clock = time.perf_counter
+        decimal = meta.get("options", {}).get("decimal")
         start = clock()
-        types = infer_column_types(raw)
+        types = infer_column_types(raw, decimal)
         timings.append(("infer_types", clock() - start))
         self._set(folder, meta, status="converting", types={c: t.value for c, t in types.items()})
 
         start = clock()
-        df, failed = apply_types(raw, types)
+        df, failed = apply_types(raw, types, decimal)
         timings.append(("apply_types", clock() - start))
         df.to_parquet(folder / "typed.parquet", index=False)
-        self._set(folder, meta, status="done", failed=failed, ambiguous=ambiguous_commas(raw, types))
+        # once the visitor has said which decimal separator the file uses, nothing is ambiguous
+        ambiguous = {} if decimal else ambiguous_commas(raw, types)
+        self._set(folder, meta, status="done", failed=failed, ambiguous=ambiguous)
 
     def switch_sheet(self, analysis_id: str, sheet: str) -> str | None:
         """A new analysis of another sheet of the same spreadsheet, ready for finish().
@@ -190,12 +201,43 @@ class AnalysisStore:
         new = self.root / new_id
         try:
             shutil.copytree(folder / "sheets", new / "sheets")
+            kept = (folder / "upload.bin").exists()
+            if kept:
+                shutil.copyfile(folder / "upload.bin", new / "upload.bin")
             raw = pd.read_parquet(new / "sheets" / f"{sheets.index(sheet)}.parquet")
             raw.to_parquet(new / "raw.parquet", index=False)
+            # A header row chosen for one sheet means nothing on another; the decimal separator stays.
+            options = {k: v for k, v in meta.get("options", {}).items() if k != "header_row"}
             self._write_meta(new, {"status": "types", "name": meta["name"], "sheet": sheet, "sheets": sheets,
                                    "header_rows": meta.get("header_rows", {}),
                                    "header_row": meta.get("header_rows", {}).get(sheet),
-                                   "rows": len(raw), "columns": [str(c) for c in raw.columns]})
+                                   "rows": len(raw), "columns": [str(c) for c in raw.columns],
+                                   "options": options, "source_kept": kept})
+        except BaseException:
+            shutil.rmtree(new, ignore_errors=True)
+            raise
+        return new_id
+
+    def reread(self, analysis_id: str, options: ReadOptions) -> str | None:
+        """A new analysis of the same file, read with the visitor's choices, ready for process().
+
+        A new id, as for another sheet: the page that was wrong stays as it was, so going back
+        works. None if the analysis is unknown or expired, or its file wasn't kept (analyses
+        made before files were kept).
+        """
+        folder = self._live_folder(analysis_id)
+        if folder is None or not (folder / "upload.bin").exists():
+            return None
+        meta = self._read_meta(folder)
+        new_id = secrets.token_urlsafe(16)
+        new = self.root / new_id
+        new.mkdir()
+        try:
+            shutil.copyfile(folder / "upload.bin", new / "upload.bin")
+            fresh = {"status": "queued", "name": meta["name"], "options": options.to_dict(), "previous": analysis_id}
+            if meta.get("sheet"):
+                fresh["sheet"] = meta["sheet"]
+            self._write_meta(new, fresh)
         except BaseException:
             shutil.rmtree(new, ignore_errors=True)
             raise
@@ -232,7 +274,8 @@ class AnalysisStore:
         meta = self._read_meta(folder)
         types = meta.get("types")
         return Progress(analysis_id, meta["status"], meta["name"], meta.get("rows"), meta.get("columns"),
-                        {c: ColumnType(t) for c, t in types.items()} if types else None, meta.get("error"))
+                        {c: ColumnType(t) for c, t in types.items()} if types else None, meta.get("error"),
+                        meta.get("previous"))
 
     def get(self, analysis_id: str) -> Analysis | None:
         """A finished analysis, or None if it is unknown, expired or not finished."""
@@ -266,10 +309,11 @@ class AnalysisStore:
             df = pd.read_parquet(folder / "typed.parquet")
             failed = dict(meta["failed"])
             ambiguous = dict(meta.get("ambiguous", {}))
+            decimal = meta.get("options", {}).get("decimal")
             report = []
             if changed:
                 raw = pd.read_parquet(folder / "raw.parquet", columns=list(changed))
-                converted, newly_failed = apply_types(raw, changed)
+                converted, newly_failed = apply_types(raw, changed, decimal)
                 for column, new_type in changed.items():
                     text = raw[column].astype("string").str.strip()
                     filled_mask = text.notna() & (text != "")
@@ -283,7 +327,8 @@ class AnalysisStore:
                         df[column] = converted[column]
                         failed.pop(column, None)
                         ambiguous.pop(column, None)
-                        ambiguous.update(ambiguous_commas(raw[[column]], {column: new_type}))
+                        if not decimal:
+                            ambiguous.update(ambiguous_commas(raw[[column]], {column: new_type}))
                         if column in newly_failed:
                             failed[column] = newly_failed[column]
                         current[column] = new_type

@@ -236,7 +236,7 @@ def test_the_page_answers_at_once_and_fills_in(store):
     store.process(file_id)
     done = store.progress(file_id)
     assert done.status == "done" and done.rows == 21 and done.columns == ["city", "price", "when"]
-    assert not (store.root / file_id / "upload.bin").exists()  # the sent file goes once read
+    assert (store.root / file_id / "upload.bin").exists()  # kept as long as the analysis, to read it again
 
 
 def test_known_columns_show_before_the_types(store):
@@ -340,7 +340,7 @@ def test_only_the_changed_column_is_converted_again(store, monkeypatch):
     import csv_analyzer.web.store as module
     seen = []
     real = module.apply_types
-    monkeypatch.setattr(module, "apply_types", lambda raw, types: (seen.append(list(raw.columns)), real(raw, types))[1])
+    monkeypatch.setattr(module, "apply_types", lambda raw, types, decimal=None: (seen.append(list(raw.columns)), real(raw, types, decimal))[1])
     changed, report = store.set_types(created.id, {"city": ColumnType.TEXT, "price": ColumnType.NUMERIC})
     assert seen == [["city"]]  # price already was a number
     assert [c.column for c in report] == ["city"] and report[0].applied
@@ -547,7 +547,7 @@ def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch,
     import logging
     import csv_analyzer.web.store as module
     caplog.set_level(logging.ERROR, logger="uvicorn.error")
-    monkeypatch.setattr(module, "infer_column_types", lambda raw: 1 / 0)
+    monkeypatch.setattr(module, "infer_column_types", lambda raw, decimal=None: 1 / 0)
     response = client.post("/app/analyses", files={"file": ("prices.csv", CSV, "text/csv")})
     part = wait_done(client, response.headers["location"], timeout=10)
     assert part.headers["X-Analysis-Status"] == "error" and "went wrong on our side" in part.text

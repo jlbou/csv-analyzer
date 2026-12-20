@@ -45,6 +45,43 @@ MAX_SHEETS = 20          # sheets kept for switching; a workbook rarely has more
 HEADER_SEARCH_ROWS = 30  # how far down a title and notes above the table may go
 
 
+# What a person can choose when the guess is wrong (the analyzer's "Doesn't look right?").
+ENCODING_CHOICES = ("utf-8-sig", "cp1252", "latin-1", "utf-16")
+DECIMAL_CHOICES = (",", ".")
+MAX_HEADER_ROW = 1000
+
+
+@dataclass(frozen=True)
+class ReadOptions:
+    """How to read a file instead of guessing; None = guess, as for any upload.
+
+    header_row: the row number of the header (1 = the first line of a CSV, or the row number
+    a spreadsheet shows). decimal: "," or "." for every number in the file (utils.types).
+    """
+    separator: str | None = None
+    encoding: str | None = None
+    header_row: int | None = None
+    decimal: str | None = None
+
+    def __post_init__(self):
+        if self.separator is not None and self.separator not in SEPARATORS:
+            raise ValueError(f"separator must be one of {SEPARATORS!r}")
+        if self.encoding is not None and self.encoding not in ENCODING_CHOICES:
+            raise ValueError(f"encoding must be one of {', '.join(ENCODING_CHOICES)}")
+        if self.header_row is not None and not 1 <= self.header_row <= MAX_HEADER_ROW:
+            raise ValueError(f"the header row must be between 1 and {MAX_HEADER_ROW}")
+        if self.decimal is not None and self.decimal not in DECIMAL_CHOICES:
+            raise ValueError('the decimal separator must be "," or "."')
+
+    @classmethod
+    def from_dict(cls, values: dict | None) -> "ReadOptions":
+        values = values or {}
+        return cls(**{k: values.get(k) for k in ("separator", "encoding", "header_row", "decimal")})
+
+    def to_dict(self) -> dict:
+        return {k: v for k, v in vars(self).items() if v is not None}
+
+
 class CSVLoadError(Exception):
     """The file could not be turned into a table. The message is safe to show to users."""
 
@@ -81,16 +118,19 @@ def file_stem(name: str) -> str:
     return stem
 
 
-def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None) -> LoadedCSV:
+def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
+             options: ReadOptions | None = None) -> LoadedCSV:
     """Read a CSV or a spreadsheet from a path, raw bytes or a file-like object (an upload).
 
     What the file is comes from its first bytes, not its name. max_bytes: the largest file
     accepted once decompressed (the server keeps it small; a local run can afford more).
-    sheet: the sheet to analyze; by default the first one with data.
+    sheet: the sheet to analyze; by default the first one with data. options: what to use
+    instead of guessing (a spreadsheet takes only the header row).
     """
+    options = options or ReadOptions()
     raw = _read_bytes(source)
     if raw[:4] == ZIP_MAGIC or raw[:8] == OLE_MAGIC:
-        return load_spreadsheet(raw, max_bytes, sheet)
+        return load_spreadsheet(raw, max_bytes, sheet, options.header_row)
     if raw[:2] == GZIP_MAGIC:  # .csv.gz, as published by many open-data sites
         try:
             # Read at most one byte past the limit: a tiny file that expands to
@@ -100,33 +140,42 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None) 
         except (OSError, EOFError) as e:
             raise CSVLoadError(text("load.damaged")) from e
         if raw[:4] == ZIP_MAGIC or raw[:8] == OLE_MAGIC:  # the browser compressed a spreadsheet
-            return load_spreadsheet(raw, max_bytes, sheet)
+            return load_spreadsheet(raw, max_bytes, sheet, options.header_row)
     if len(raw) > max_bytes:
         raise CSVLoadError(text("load.too_big", mb=max_bytes // (1024 * 1024)))
     if not raw.strip():
         raise CSVLoadError(text("load.empty"))
 
-    encoding = _detect_encoding(raw)
-    separator = _detect_separator(raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore"))
+    encoding = options.encoding or _detect_encoding(raw)
+    skip = (options.header_row or 1) - 1
+    if options.separator:
+        separator = options.separator
+    else:
+        sample = raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore")
+        separator = _detect_separator("\n".join(sample.splitlines()[skip:]))
 
     try:
         # From the bytes, not from a decoded copy: pandas decodes while it parses,
         # which is faster and holds one copy of the file in memory instead of two.
-        df = pd.read_csv(io.BytesIO(raw), sep=separator, dtype=str, encoding=encoding)
+        df = pd.read_csv(io.BytesIO(raw), sep=separator, dtype=str, encoding=encoding, skiprows=skip)
     except pd.errors.EmptyDataError as e:
         raise CSVLoadError(text("load.no_columns")) from e
     except pd.errors.ParserError as e:
         raise CSVLoadError(text("load.invalid", reason=e)) from e
+    except UnicodeError as e:  # only an encoding the person chose can fail like this
+        raise CSVLoadError(text("load.wrong_encoding", encoding=encoding)) from e
 
     if df.empty:
         raise CSVLoadError(text("load.no_rows"))
 
-    return LoadedCSV(df=df, encoding=encoding, separator=separator)
+    return LoadedCSV(df=df, encoding=encoding, separator=separator, header_row=skip + 1)
 
 
 # --------------------------------------------------------------------------- spreadsheets
 
-def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None) -> LoadedCSV:
+def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
+                     header_row: int | None = None) -> LoadedCSV:
+    """header_row: the header's row number in the chosen sheet, instead of finding it."""
     from python_calamine import CalamineError, CalamineWorkbook  # only spreadsheets need it
 
     if len(raw) > max_bytes:
@@ -161,15 +210,30 @@ def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | N
     if sheet not in sheets:
         raise CSVLoadError(text("load.no_sheet", sheet=sheet, sheets=", ".join(sheets)))
     chosen = sheets[sheet]
+    if header_row is not None:
+        calamine_sheet = book.get_sheet_by_name(sheet)
+        chosen = _sheet_table(calamine_sheet.to_python(), calamine_sheet.start, header_row)
+        if chosen is None:
+            raise CSVLoadError(text("load.no_rows_below", row=header_row))
+        sheets[sheet] = chosen
     return LoadedCSV(df=chosen.df, sheet=sheet, header_row=chosen.header_row, sheets=sheets)
 
 
-def _sheet_table(rows: list[list], start: tuple[int, int] | None) -> Sheet | None:
-    """The table in a sheet, every value as text; None if it has no data row."""
+def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: int | None = None) -> Sheet | None:
+    """The table in a sheet, every value as text; None if it has no data row.
+
+    header_row: the header's row number as the spreadsheet shows it, instead of finding it.
+    """
     cells = [[_cell_text(v) for v in row] for row in rows]
     if not any(any(row) for row in cells):
         return None
-    header = _header_index(cells)
+    first_row = (start[0] if start else 0) + 1   # calamine starts at the first used cell
+    if header_row is None:
+        header = _header_index(cells)
+    elif first_row <= header_row < first_row + len(cells):
+        header = header_row - first_row
+    else:
+        return None
     body = [row for row in cells[header + 1:] if any(row)]
     if not body:
         return None
@@ -181,7 +245,6 @@ def _sheet_table(rows: list[list], start: tuple[int, int] | None) -> Sheet | Non
     names = _column_names([names[j] for j in keep])
     # Text, with None for empty cells: the same as a CSV read with dtype=str.
     df = pd.DataFrame([[row[j] or None for j in keep] for row in body], columns=names, dtype=object)
-    first_row = (start[0] if start else 0) + 1   # calamine starts at the first used cell
     return Sheet(df=df, header_row=first_row + header)
 
 

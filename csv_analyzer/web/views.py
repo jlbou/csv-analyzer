@@ -9,6 +9,7 @@ import pandas as pd
 
 from csv_analyzer.i18n import integer, percent, using_language
 from csv_analyzer.utils.analysis import get_summary, guess_focus
+from csv_analyzer.utils.loader import ENCODING_CHOICES, ReadOptions
 from csv_analyzer.utils.quality import format_number, issue_sentences, quality_report
 from csv_analyzer.utils.types import ColumnType
 from csv_analyzer.utils.chart_helpers import palette, DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
@@ -30,6 +31,44 @@ class Issue:
 
 def separator_label(separator: str, t) -> str:
     return t("analysis.tab") if separator == "\t" else f"“{separator}”"
+
+
+SEPARATOR_FIELD = {"comma": ",", "semicolon": ";", "tab": "\t", "pipe": "|"}
+ENCODING_NAMES = {"utf-8-sig": "UTF-8", "cp1252": "Windows-1252", "latin-1": "Latin-1 (ISO-8859-1)", "utf-16": "UTF-16"}
+
+
+def read_options_from(form) -> ReadOptions | None:
+    """The "Read the file again" form as ReadOptions; an empty field means "guess". None if a
+    value isn't one the form offers (the page only sends those)."""
+    def field(name):
+        return str(form.get(name, "")).strip()[:20] or None
+    separator, header = field("separator"), field("header_row")
+    try:
+        return ReadOptions(separator=SEPARATOR_FIELD[separator] if separator else None,
+                           encoding=field("encoding"),
+                           header_row=int(header) if header else None,
+                           decimal=field("decimal"))
+    except (KeyError, ValueError):
+        return None
+
+
+def read_form(analysis: Analysis, t) -> dict | None:
+    """The "Doesn't look right?" form, with what was used this time already chosen. None when
+    the file wasn't kept (it can't be read again)."""
+    if not analysis.can_reread:
+        return None
+    key_of = {value: key for key, value in SEPARATOR_FIELD.items()}
+    return {
+        "spreadsheet": bool(analysis.sheet),
+        "separators": [(key, t(f"read.sep.{key}"), SEPARATOR_FIELD[key] == analysis.separator)
+                       for key in SEPARATOR_FIELD] if analysis.separator in key_of else [],
+        "encodings": [(e, ENCODING_NAMES[e], e == analysis.encoding) for e in ENCODING_CHOICES],
+        "header_row": analysis.header_row or 1,
+        "decimals": [("", t("read.decimal.auto"), not analysis.options.get("decimal")),
+                     (",", t("read.decimal.comma"), analysis.options.get("decimal") == ","),
+                     (".", t("read.decimal.point"), analysis.options.get("decimal") == ".")],
+        "open": bool(analysis.ambiguous),  # the checks just asked about the commas: show where to answer
+    }
 
 
 def type_options(t) -> list[tuple[str, str]]:
@@ -114,6 +153,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "failed": failed,
         "stats": stats,
         "separator": separator_label(analysis.separator, t) if analysis.separator else None,
+        "read_form": read_form(analysis, t),
     }
 
 
@@ -181,6 +221,7 @@ def progress_context(progress: Progress, t) -> dict:
         "columns_count": len(progress.columns) if progress.columns else None,
         "steps": steps,
         "error": progress.error,
+        "previous": progress.previous,
         **_column_lists(columns or []),
     }
 

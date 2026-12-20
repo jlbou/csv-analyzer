@@ -165,11 +165,14 @@ def test_another_sheet_is_a_new_analysis_of_the_same_file(client):
     assert wait_done(client, back.headers["location"]).headers["X-Analysis-Status"] == "done"
 
 
-def test_the_file_itself_is_not_kept_only_its_sheets(client, tmp_path):
+def test_the_file_is_kept_with_its_sheets_and_travels_to_another_sheet(client, tmp_path):
     location = upload(client)
     folder = tmp_path / "analyses" / location.rsplit("/", 1)[1]
-    assert not (folder / "upload.bin").exists()
+    assert (folder / "upload.bin").read_bytes() == BUDGET.read_bytes()  # to read it again with other choices
     assert sorted(p.name for p in (folder / "sheets").iterdir()) == ["0.parquet", "1.parquet"]
+    switched = client.post(f"{location}/sheet", data={"sheet": "Gastos"}).headers["location"]
+    wait_done(client, switched)
+    assert (tmp_path / "analyses" / switched.rsplit("/", 1)[1] / "upload.bin").exists()
 
 
 def test_an_unknown_sheet_or_analysis_finds_nothing(client):

@@ -68,8 +68,8 @@ _EN = dict(
          "that expires after 30 days."),
     ],
     PRIVACY_TITLE="Your file stays yours",
-    PRIVACY_TEXT=("The file is analyzed in memory and the analysis is deleted 30 minutes after your "
-                  "last click. Nothing is stored unless you create a share link, and you can delete "
+    PRIVACY_TEXT=("The file is analyzed in memory, and the file and its analysis are deleted 30 minutes "
+                  "after your last click. Nothing is stored unless you create a share link, and you can delete "
                   "that link at any time."),
     PRIVACY_LINK="Read the privacy page",
     FAQ_TITLE="Questions",
@@ -82,8 +82,8 @@ _EN = dict(
         ("Do I need an account?",
          "No. Drop a file on this page or open the analyzer. It is free."),
         ("Is my data stored?",
-         "No. Your file is analyzed in memory, and the analysis is deleted 30 minutes after your last "
-         "click. Only if you create a share link is the report kept, for 30 days at most, and you can "
+         "No. Your file is analyzed in memory, and the file and its analysis are deleted 30 minutes "
+         "after your last click. Only if you create a share link is the report kept, for 30 days at most, and you can "
          "delete it sooner."),
         ("Can I run it on my own computer?",
          f"Yes: it is open source. With Python 3.12 or newer, `pipx install {PACKAGE}` and then "
@@ -159,7 +159,7 @@ _ES = dict(
          "un enlace de solo lectura que caduca a los 30 días."),
     ],
     PRIVACY_TITLE="Tu archivo sigue siendo tuyo",
-    PRIVACY_TEXT=("El archivo se analiza en memoria y el análisis se borra 30 minutos después de tu último "
+    PRIVACY_TEXT=("El archivo se analiza en memoria, y el archivo y su análisis se borran 30 minutos después de tu último "
                   "clic. No se guarda nada salvo que crees un enlace para compartir, y puedes borrarlo "
                   "cuando quieras."),
     PRIVACY_LINK="Leer la página de privacidad",
@@ -173,7 +173,7 @@ _ES = dict(
         ("¿Necesito una cuenta?",
          "No. Sube un archivo en esta página o abre el analizador. Es gratis."),
         ("¿Se guardan mis datos?",
-         "No. Tu archivo se analiza en memoria y el análisis se borra 30 minutos después de tu último clic. "
+         "No. Tu archivo se analiza en memoria, y el archivo y su análisis se borran 30 minutos después de tu último clic. "
          "Solo si creas un enlace para compartir se guarda el informe, 30 días como máximo, y puedes "
          "borrarlo antes."),
         ("¿Puedo usarlo en mi propio ordenador?",

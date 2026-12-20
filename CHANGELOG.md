@@ -4,6 +4,8 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ## Unreleased
 
+- "Doesn't look right? Read the file again": choose the separator, the encoding, the header row and the decimal separator when the guess was wrong. The file is read again as a new analysis, so the first one stays as it was. On the command line: `--sep`, `--encoding`, `--header-row`, `--decimal`. To make this possible the online version now keeps the file as sent for as long as its analysis (30 minutes after the last click, in memory), instead of deleting it once read; the privacy page says so.
+
 - Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets, read with [python-calamine](https://github.com/dimastbk/python-calamine). The table is found below a title or notes; every sheet with data can be analyzed (a selector on the page, `--sheet` on the command line). Spreadsheets are read like CSVs, every value as text first, so types are detected the same way.
 - Time charts mark an incomplete first or last month or year (the data starts or ends partway through it) with a dashed line, a hollow point and a sentence under the title, so a half month doesn't look like a fall. Only totals (rows, sums, counts) are marked: a part of a month doesn't lower its mean.
 - Months or years without rows show as 0 on totals over time, instead of the line jumping over them. The first and last points are no longer cut in half by the edge of the chart, and monthly axes always show the year.

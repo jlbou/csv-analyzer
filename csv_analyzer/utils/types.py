@@ -72,12 +72,14 @@ _BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n", "t", "f"
 
 # ---------------------------------------------------------------- inference
 
-def infer_column_types(raw: pd.DataFrame) -> dict[str, ColumnType]:
-    """Guess a ColumnType for every column of a DataFrame of strings."""
-    return {col: infer_column_type(raw[col], name=str(col)) for col in raw.columns}
+def infer_column_types(raw: pd.DataFrame, decimal: str | None = None) -> dict[str, ColumnType]:
+    """Guess a ColumnType for every column of a DataFrame of strings.
+
+    decimal: "," or "." when the person said which one the file uses (see to_number)."""
+    return {col: infer_column_type(raw[col], name=str(col), decimal=decimal) for col in raw.columns}
 
 
-def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
+def infer_column_type(raw: pd.Series, name: str = "", decimal: str | None = None) -> ColumnType:
     values = _non_empty(raw)
     if values.empty:
         return ColumnType.CATEGORICAL
@@ -91,7 +93,8 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
     # probe rules that out before the slow parse of the whole sample.
     probe = sample.sample(PROBE_SIZE, random_state=0) if len(sample) > PROBE_SIZE else sample
 
-    if _parse_ratio(to_number(probe)) >= PROBE_MIN_RATIO and _parse_ratio(to_number(sample)) >= NUMERIC_MIN_RATIO:
+    if (_parse_ratio(to_number(probe, decimal)) >= PROBE_MIN_RATIO
+            and _parse_ratio(to_number(sample, decimal)) >= NUMERIC_MIN_RATIO):
         if tokens & ID_NAME_TOKENS:
             # A unique id names a row; a repeated one groups rows, usefully only when the
             # groups are few (store_id, not the thousands of a host_id).
@@ -118,8 +121,9 @@ def infer_column_type(raw: pd.Series, name: str = "") -> ColumnType:
 
 # --------------------------------------------------------------- conversion
 
-def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Convert raw text columns to the chosen types.
+def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
+                decimal: str | None = None) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Convert raw text columns to the chosen types (decimal: see to_number).
 
     Returns the converted DataFrame (a new one; raw is not modified) and, per
     column, how many non-empty values could not be converted and became empty.
@@ -130,7 +134,7 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[pd.Dat
         column_type = ColumnType(types.get(col, ColumnType.CATEGORICAL))
         text = _clean(raw[col])
         if column_type is ColumnType.NUMERIC:
-            converted = _number_from_clean(text)
+            converted = _number_from_clean(text, decimal)
         elif column_type is ColumnType.DATETIME:
             converted = _datetime_from_clean(text)
         else:
@@ -143,7 +147,7 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[pd.Dat
     return df, failed
 
 
-def to_number(series: pd.Series) -> pd.Series:
+def to_number(series: pd.Series, decimal: str | None = None) -> pd.Series:
     """Parse numbers written in any of these styles:
 
         1234.5   1234,5   1.234,5   1,234.5   $274.00   12 €   95%
@@ -153,11 +157,14 @@ def to_number(series: pd.Series) -> pd.Series:
     column never mixes interpretations: every style is tried and the one that
     reads more values wins. On a tie the order is dot, then decimal comma
     (so an ambiguous "1,234" is read as 1.234).
+
+    decimal: "," or "." when the person said which one the file uses: then only that
+    style is read ("1,234" is 1.234 with ",", 1234 with ".").
     """
-    return _number_from_clean(_clean(series))
+    return _number_from_clean(_clean(series), decimal)
 
 
-def _number_from_clean(text: pd.Series) -> pd.Series:
+def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series:
     text = _remove_noise(text).str.replace(r"%$", "", regex=True)
 
     dot_style = pd.to_numeric(text, errors="coerce")
@@ -168,7 +175,9 @@ def _number_from_clean(text: pd.Series) -> pd.Series:
     comma = text.where(looks_comma).str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
     comma_style = pd.to_numeric(comma, errors="coerce")
 
-    candidates = [dot_style, comma_style]
+    if decimal == ",":
+        return comma_style.astype("Float64")
+    candidates = [dot_style] if decimal == "." else [dot_style, comma_style]
     if text.str.contains(",", regex=False).any():  # "1,234.5" needs a comma
         looks_thousands = text.str.match(_THOUSANDS_COMMA).fillna(False).astype(bool)
         thousands = text.where(~looks_thousands, text.str.replace(",", "", regex=False))

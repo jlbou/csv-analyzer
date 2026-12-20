@@ -15,7 +15,11 @@
 <section class="narrow section-tight">
   <h1 class="h1-small">{{ t("error.heading") }}</h1>
   <p class="lead">{{ error }}</p>
+  {% if previous %}
+  <p><a class="btn btn-primary" href="{{ base }}/a/{{ previous }}">{{ t("read.back") }}</a></p>
+  {% else %}
   <p><a class="btn btn-primary" href="{{ base }}/">{{ t("error.again") }}</a></p>
+  {% endif %}
 </section>
 {% else %}
 <div class="workspace">
@@ -67,8 +71,8 @@
       <noscript><p><a href="">{{ t("progress.reload") }}</a></p></noscript>
     </section>
   {% else %}
-    {% if analysis.sheet %}
     <div class="source-line">
+    {% if analysis.sheet %}
       <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}</p>
       {% if analysis.sheets|length > 1 %}
       <form class="sheet-form" method="post" action="{{ base }}/a/{{ id }}/sheet">
@@ -79,10 +83,43 @@
         <button class="btn btn-light" type="submit">{{ t("analysis.sheet_open") }}</button>
       </form>
       {% endif %}
-    </div>
     {% else %}
-    <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}</p>
+    <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}{% if analysis.header_row and analysis.header_row > 1 %} {{ t("analysis.detected_header", row=analysis.header_row) }}{% endif %}</p>
     {% endif %}
+    {% if read_form %}
+    <details class="read-again"{% if read_form.open %} open{% endif %}>
+      <summary>{{ t("read.summary") }}</summary>
+      <form method="post" action="{{ base }}/a/{{ id }}/read">
+        <p class="hint">{{ t("read.hint") }}</p>
+        <div class="read-fields">
+          {% if not read_form.spreadsheet %}
+          {% if read_form.separators %}
+          <label>{{ t("read.separator") }}
+            <select name="separator">
+              {% for key, label, selected in read_form.separators %}<option value="{{ key }}"{% if selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <label>{{ t("read.encoding") }}
+            <select name="encoding">
+              {% for value, label, selected in read_form.encodings %}<option value="{{ value }}"{% if selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <label>{{ t("read.header_row") }}
+            <input type="number" name="header_row" min="1" max="1000" step="1" value="{{ read_form.header_row }}" inputmode="numeric">
+          </label>
+          <label>{{ t("read.decimal") }}
+            <select name="decimal">
+              {% for value, label, selected in read_form.decimals %}<option value="{{ value }}"{% if selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <button class="btn btn-light" type="submit">{{ t("read.submit") }}</button>
+      </form>
+    </details>
+    {% endif %}
+    </div>
     {% if changed %}
     <div class="change change-{{ changed.kind }}" role="{{ 'alert' if changed.kind != 'ok' else 'status' }}">
       <p>{{ changed.text }}</p>

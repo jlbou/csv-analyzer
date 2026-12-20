@@ -52,7 +52,7 @@ def report(args) -> int:
     """Load a file, detect its types and write the same HTML report the analyzer downloads."""
     from csv_analyzer.i18n import using_language
     from csv_analyzer.utils.chart_helpers import PALETTES
-    from csv_analyzer.utils.loader import CSVLoadError, load_csv
+    from csv_analyzer.utils.loader import CSVLoadError, ReadOptions, load_csv
     from csv_analyzer.utils.report import build_report
     from csv_analyzer.utils.types import ambiguous_commas, apply_types, infer_column_types
     from csv_analyzer.web.charts import View, report_options
@@ -65,7 +65,13 @@ def report(args) -> int:
         print(f"error: unknown palette {args.palette!r}; choose one of: {', '.join(PALETTES)}", file=sys.stderr)
         return 2
     try:
-        loaded = load_csv(source, max_bytes=args.max_mb * 1024 * 1024, sheet=args.sheet)
+        options = ReadOptions(separator="\t" if args.sep == "tab" else args.sep, encoding=args.encoding,
+                              header_row=args.header_row, decimal=args.decimal)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    try:
+        loaded = load_csv(source, max_bytes=args.max_mb * 1024 * 1024, sheet=args.sheet, options=options)
     except CSVLoadError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -75,20 +81,22 @@ def report(args) -> int:
             print(f"error: no column named {column!r}. Columns: {', '.join(map(str, raw.columns))}", file=sys.stderr)
             return 2
 
-    types = infer_column_types(raw)
-    df, failed = apply_types(raw, types)
+    types = infer_column_types(raw, args.decimal)
+    df, failed = apply_types(raw, types, args.decimal)
     view = View(focus=args.focus, group=args.group, agg=args.agg, palette=args.palette)
     several = loaded.is_spreadsheet and len(loaded.sheets) > 1
     name = f"{source.name} ({loaded.sheet})" if several else source.name   # as the analyzer names it
     # The report's own words and number format follow --lang; these messages stay in English.
     with using_language(args.lang):
-        html = build_report(df, types, report_options(df, types, name, view, ambiguous_commas(raw, types)))
+        html = build_report(df, types, report_options(df, types, name, view,
+                                                       {} if args.decimal else ambiguous_commas(raw, types)))
 
     out = Path(args.output) if args.output else Path.cwd() / _report_name(source, loaded.sheet if several else None)
     out.write_text(html, encoding="utf-8")
     log = sys.stderr
     how = (f"sheet {loaded.sheet!r}, header on row {loaded.header_row}" if loaded.is_spreadsheet
-           else f"separator {loaded.separator!r}, encoding {loaded.encoding}")
+           else f"separator {loaded.separator!r}, encoding {loaded.encoding}"
+                + (f", header on row {loaded.header_row}" if loaded.header_row > 1 else ""))
     print(f"{source.name}: {df.shape[0]:,} rows, {df.shape[1]} columns ({how})", file=log)
     if several:
         others = ", ".join(name for name in loaded.sheets if name != loaded.sheet)
@@ -191,6 +199,13 @@ def build_parser() -> argparse.ArgumentParser:
                             description="Write a self-contained HTML report (the one the analyzer downloads).")
     p.add_argument("file", help="a .csv, .xlsx, .xls, .ods, .tsv, .txt or .csv.gz file")
     p.add_argument("--sheet", help="spreadsheets: the sheet to analyze (default: the first one with data)")
+    p.add_argument("--sep", choices=(",", ";", "tab", "|"), help="CSV: the separator, instead of detecting it")
+    p.add_argument("--encoding", choices=("utf-8-sig", "cp1252", "latin-1", "utf-16"),
+                   help="CSV: the encoding, instead of detecting it")
+    p.add_argument("--header-row", type=int, metavar="N",
+                   help="the header's row number (CSV: line N; spreadsheets: the row number shown), instead of finding it")
+    p.add_argument("--decimal", choices=(",", "."),
+                   help="the decimal separator of every number, instead of deciding it column by column")
     p.add_argument("-o", "--output", help="where to write it (default: <file name>_report.html here)")
     p.add_argument("--focus", help="the numeric column to explain (default: guessed from the names)")
     p.add_argument("--group", help="the column to group by in the relationship chart")

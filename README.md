@@ -62,13 +62,13 @@ csv-checkup report sales.csv --focus total --group region --agg sum --palette te
 
 ## Privacy
 
-Running on your computer, nothing is sent anywhere. There is no telemetry and no account. The online version keeps a file only while it is analysed and the analysis for 30 minutes after your last click, in memory. It never writes files to disk ([privacy page](https://csv.jlbou.dev/privacy)).
+Running on your computer, nothing is sent anywhere. There is no telemetry and no account. The online version keeps the file and its analysis in memory for 30 minutes after your last click, so it can be read again with other settings. It never writes files to disk ([privacy page](https://csv.jlbou.dev/privacy)).
 
 ## Known limitations
 
 - Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
-- `1,234` is read as 1.234 (decimal comma), not 1234: the data checks say so when a column could be either, but there is no way yet to choose the other reading. Columns that mix both styles can be misread.
-- Separator and encoding detection can fail on unusual files, and there is no manual override yet.
+- `1,234` is read as 1.234 (decimal comma), not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. Columns that mix both styles can be misread.
+- Separator, encoding, header row and decimal separator are guessed. When a guess is wrong, choose them under "Doesn't look right?" on the page, or with `--sep`, `--encoding`, `--header-row` and `--decimal`.
 - Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.
 - Identifier and free-text columns get no chart.
 - "Extreme values" (more than 3× the 99th percentile, zeros or negatives where the rest has none) point at values worth checking, not confirmed errors.

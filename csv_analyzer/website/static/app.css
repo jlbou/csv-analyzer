@@ -35,6 +35,22 @@
 .sheet-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .sheet-form select { min-height: 44px; max-width: 100%; padding: 8px 12px; font: inherit; color: #14201A;
                      background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 8px; }
+/* style.css's FAQ rules (borders, 19px questions) undone, as for details.more below */
+details.read-again, details.read-again:last-of-type { font-size: 14px; padding: 0; border: 0; }
+.read-again[open] { flex-basis: 100%; }  /* the form needs the whole width: it goes below the line */
+.read-again summary { cursor: pointer; color: #0B6B52; font-size: 14px; font-weight: 600; min-height: 44px;
+                      display: flex; justify-content: flex-start; align-items: center; gap: 4px; list-style: none; }
+.read-again summary::-webkit-details-marker { display: none; }
+.read-again summary::after { content: "▾"; font-size: 12px; }
+.read-again[open] summary::after { content: "▴"; }
+.read-again form { margin-top: 4px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start;
+                   padding: 16px; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 12px; }
+.read-again .hint { margin: 0; }
+.read-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.read-fields label { display: flex; flex-direction: column; gap: 4px; color: #55645C; }
+.read-fields select, .read-fields input { min-height: 44px; padding: 8px 12px; font: inherit; color: #14201A;
+                                          background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 8px; }
+.read-fields input { width: 8em; }
 .notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: #FCEBD8; color: #5E330A; font-size: 15px; }
 
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }

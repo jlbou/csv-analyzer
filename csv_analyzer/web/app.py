@@ -42,9 +42,11 @@ from csv_analyzer.utils.usage import is_own, log_event
 from csv_analyzer.web.store import AnalysisStore
 from csv_analyzer.i18n import translator
 from csv_analyzer.web.charts import View
-from csv_analyzer.web.views import change_message, page_context, progress_context, section_context
+from csv_analyzer.web.views import change_message, page_context, progress_context, read_options_from, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
+
+
 
 
 @lru_cache(maxsize=None)
@@ -196,20 +198,22 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             # Your own visits (deploy/visits.py --add-me): only a flag in the usage log, never the address.
             return is_own(client_of(request))
 
-        def run(analysis_id, size, mine=False, step="process"):
+        def run(analysis_id, size, mine=False, step="process", new_upload=True):
+            """new_upload: False for another sheet or another reading of a file already counted."""
             try:
                 timings = []
                 try:
                     with using_language(lang):  # a file that can't be read says why in the page's language
-                        # process: a new upload; finish: another sheet of one already read
+                        # process: a file to read; finish: another sheet of one already read
                         getattr(store, step)(analysis_id, timings)
                 except Exception:
                     log.exception("processing an upload failed")  # the traceback; never the file's name
-                    log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang, own=mine)
+                    if new_upload:
+                        log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang, own=mine)
                     return
                 log.info("timing %s %s", step, " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
-                if step == "finish":
-                    return  # another sheet of a file already counted: not a new upload
+                if not new_upload:
+                    return
                 done = store.progress(analysis_id)
                 if done is not None and done.status == "done":
                     log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size,
@@ -409,7 +413,28 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             if new_id is None:
                 slots.release()
                 return page(request, "expired.html", code=404)
-            workers.submit(run, new_id, 0, own(request), "finish")
+            workers.submit(run, new_id, 0, own(request), "finish", False)
+            return RedirectResponse(f"{base}/a/{new_id}", status_code=303)
+
+        @app.post(f"{base}/a/{{analysis_id}}/read")
+        async def read_again(request: Request, analysis_id: str):
+            """Read the same file again with the visitor's choices (separator, encoding, header
+            row, decimal separator) instead of the guesses: a new analysis, like another sheet."""
+            form = await request.form(max_fields=8)
+            options = read_options_from(form)
+            if options is None:
+                return page(request, "expired.html", code=400)
+            if slots is None or not slots.acquire(blocking=False):
+                return upload_page(request, t("error.busy"), status=503)
+            try:
+                new_id = await run_in_threadpool(store.reread, analysis_id, options)
+            except BaseException:
+                slots.release()
+                raise
+            if new_id is None:
+                slots.release()
+                return page(request, "expired.html", code=404)
+            workers.submit(run, new_id, 0, own(request), "process", False)
             return RedirectResponse(f"{base}/a/{new_id}", status_code=303)
 
         @app.post(f"{base}/a/{{analysis_id}}/types")
