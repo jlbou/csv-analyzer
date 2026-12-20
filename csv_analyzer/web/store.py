@@ -12,7 +12,10 @@ show what is ready (column names, then types, then the rest) instead of a long w
     <root>/<id>/upload.bin      the file as sent (deleted once read)
     <root>/<id>/raw.parquet     the file as read: every value still text
     <root>/<id>/typed.parquet   the same data converted to the chosen column types
-    <root>/<id>/meta.json       status, file name, encoding, separator, types, failures
+    <root>/<id>/sheets/<n>.parquet  spreadsheets: every sheet with data, as read, so the
+                                visitor can switch sheets once the file itself is gone
+    <root>/<id>/meta.json       status, file name, encoding, separator (or sheet and the
+                                row its header is on), types, failures
 """
 import json
 import re
@@ -39,11 +42,19 @@ UNEXPECTED = ("Something went wrong on our side while reading this file. It has 
 class Analysis:
     id: str
     name: str
-    encoding: str
-    separator: str
+    encoding: str | None
+    separator: str | None
     types: dict[str, ColumnType]
     failed: dict[str, int]
     df: pd.DataFrame = field(repr=False)
+    sheet: str | None = None         # spreadsheets: the sheet analyzed...
+    sheets: list[str] = field(default_factory=list)  # ...and every sheet with data
+    header_row: int | None = None    # the row the table's header is on (1 = first row)
+
+    @classmethod
+    def from_meta(cls, analysis_id: str, meta: dict, types, failed, df) -> "Analysis":
+        return cls(analysis_id, meta["name"], meta.get("encoding"), meta.get("separator"), types, failed, df,
+                   meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"))
 
 
 @dataclass
@@ -114,20 +125,14 @@ class AnalysisStore:
             timings.append(("read_csv", clock() - start))
             raw = loaded.df
             raw.to_parquet(folder / "raw.parquet", index=False)
+            source = {"encoding": loaded.encoding, "separator": loaded.separator}
+            if loaded.is_spreadsheet:
+                self._save_sheets(folder, loaded.sheets)
+                source = {"sheet": loaded.sheet, "sheets": list(loaded.sheets), "header_row": loaded.header_row,
+                          "header_rows": {name: s.header_row for name, s in loaded.sheets.items()}}
             (folder / "upload.bin").unlink(missing_ok=True)
-            self._set(folder, meta, status="types", encoding=loaded.encoding, separator=loaded.separator,
-                      rows=len(raw), columns=[str(c) for c in raw.columns])
-
-            start = clock()
-            types = infer_column_types(raw)
-            timings.append(("infer_types", clock() - start))
-            self._set(folder, meta, status="converting", types={c: t.value for c, t in types.items()})
-
-            start = clock()
-            df, failed = apply_types(raw, types)
-            timings.append(("apply_types", clock() - start))
-            df.to_parquet(folder / "typed.parquet", index=False)
-            self._set(folder, meta, status="done", failed=failed)
+            self._set(folder, meta, status="types", rows=len(raw), columns=[str(c) for c in raw.columns], **source)
+            self._type(folder, meta, raw, timings)
         except CSVLoadError as e:
             (folder / "upload.bin").unlink(missing_ok=True)
             self._set(folder, meta, status="error", error=str(e))
@@ -139,6 +144,67 @@ class AnalysisStore:
             (folder / "upload.bin").unlink(missing_ok=True)
             self._set(folder, meta, status="error", error=UNEXPECTED)
             raise
+
+    def finish(self, analysis_id: str, timings: list | None = None) -> None:
+        """Type and convert an analysis whose table is already read (another sheet)."""
+        timings = timings if timings is not None else []
+        folder = self.root / analysis_id
+        try:
+            meta = self._read_meta(folder)
+            self._type(folder, meta, pd.read_parquet(folder / "raw.parquet"), timings)
+        except FileNotFoundError:
+            pass
+        except Exception:
+            self._set(folder, self._read_meta(folder), status="error", error=UNEXPECTED)
+            raise
+
+    def _type(self, folder: Path, meta: dict, raw: pd.DataFrame, timings: list) -> None:
+        clock = time.perf_counter
+        start = clock()
+        types = infer_column_types(raw)
+        timings.append(("infer_types", clock() - start))
+        self._set(folder, meta, status="converting", types={c: t.value for c, t in types.items()})
+
+        start = clock()
+        df, failed = apply_types(raw, types)
+        timings.append(("apply_types", clock() - start))
+        df.to_parquet(folder / "typed.parquet", index=False)
+        self._set(folder, meta, status="done", failed=failed)
+
+    def switch_sheet(self, analysis_id: str, sheet: str) -> str | None:
+        """A new analysis of another sheet of the same spreadsheet, ready for finish().
+
+        A new id, so the page of each sheet keeps its own address, types and choices. The
+        sheets travel with it, so the visitor can keep switching. None if the analysis is
+        unknown or expired, or has no such sheet.
+        """
+        folder = self._live_folder(analysis_id)
+        if folder is None:
+            return None
+        meta = self._read_meta(folder)
+        sheets = meta.get("sheets") or []
+        if sheet not in sheets:
+            return None
+        new_id = secrets.token_urlsafe(16)
+        new = self.root / new_id
+        try:
+            shutil.copytree(folder / "sheets", new / "sheets")
+            raw = pd.read_parquet(new / "sheets" / f"{sheets.index(sheet)}.parquet")
+            raw.to_parquet(new / "raw.parquet", index=False)
+            self._write_meta(new, {"status": "types", "name": meta["name"], "sheet": sheet, "sheets": sheets,
+                                   "header_rows": meta.get("header_rows", {}),
+                                   "header_row": meta.get("header_rows", {}).get(sheet),
+                                   "rows": len(raw), "columns": [str(c) for c in raw.columns]})
+        except BaseException:
+            shutil.rmtree(new, ignore_errors=True)
+            raise
+        return new_id
+
+    @staticmethod
+    def _save_sheets(folder: Path, sheets: dict) -> None:
+        (folder / "sheets").mkdir()
+        for n, table in enumerate(sheets.values()):
+            table.df.to_parquet(folder / "sheets" / f"{n}.parquet", index=False)
 
     def create(self, raw: pd.DataFrame, name: str, encoding: str, separator: str) -> Analysis:
         """Store an already-read file in one go (tests, and callers that don't need progress)."""
@@ -175,8 +241,7 @@ class AnalysisStore:
             return None
         df = pd.read_parquet(folder / "typed.parquet")
         types = {c: ColumnType(t) for c, t in meta["types"].items()}
-        return Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"],
-                        types, meta["failed"], df)
+        return Analysis.from_meta(analysis_id, meta, types, meta["failed"], df)
 
     def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> tuple[Analysis, list[TypeChange]] | None:
         """Convert the original text again for the columns whose type the visitor changed.
@@ -220,8 +285,7 @@ class AnalysisStore:
                 if any(change.applied for change in report):
                     df.to_parquet(folder / "typed.parquet", index=False)
                     self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed)
-            analysis = Analysis(analysis_id, meta["name"], meta["encoding"], meta["separator"], current, failed, df)
-            return analysis, report
+            return Analysis.from_meta(analysis_id, meta, current, failed, df), report
 
     # ------------------------------------------------------------------ clean-up
     def purge(self) -> int:

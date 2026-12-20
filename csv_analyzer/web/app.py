@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from csv_analyzer.i18n import LANGUAGES, long_date, text, using_language, vega_locale_json
+from csv_analyzer.utils.loader import file_stem
 from csv_analyzer.utils.report import ReportOptions, add_share_header, build_report
 from csv_analyzer.utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
 from csv_analyzer.utils.shares import ENV_VAR as SHARES_ENV_VAR
@@ -58,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]  # the csv_analyzer package
 ANALYSES_ENV_VAR = "ANALYSES_DIR"
 BASE = os.environ.get("ANALYZER_BASE", "/app")
 MAX_UPLOAD_MB = 30
-ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz")
+ALLOWED_SUFFIXES = (".csv", ".tsv", ".txt", ".gz", ".xlsx", ".xls", ".ods")
 SAMPLE = ROOT / "data" / "clients_purchases.csv"
 # Only this site's own files (Vega runs chart expressions with vega-interpreter, so no
 # 'unsafe-eval'); map tiles from Esri. Set here (not only in Caddy) so local runs and tests see it.
@@ -195,17 +196,20 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             # Your own visits (deploy/visits.py --add-me): only a flag in the usage log, never the address.
             return is_own(client_of(request))
 
-        def run(analysis_id, size, mine=False):
+        def run(analysis_id, size, mine=False, step="process"):
             try:
                 timings = []
                 try:
                     with using_language(lang):  # a file that can't be read says why in the page's language
-                        store.process(analysis_id, timings)
+                        # process: a new upload; finish: another sheet of one already read
+                        getattr(store, step)(analysis_id, timings)
                 except Exception:
                     log.exception("processing an upload failed")  # the traceback; never the file's name
                     log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang, own=mine)
                     return
-                log.info("timing process %s", " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
+                log.info("timing %s %s", step, " ".join(f"{name}={sec:.2f}s" for name, sec in timings))
+                if step == "finish":
+                    return  # another sheet of a file already counted: not a new upload
                 done = store.progress(analysis_id)
                 if done is not None and done.status == "done":
                     log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size,
@@ -263,7 +267,9 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
         def report_options(analysis, view):
             """The report matches the page: same focus, comparison and colours."""
             from csv_analyzer.web.charts import report_options as options_for
-            return options_for(analysis.df, analysis.types, analysis.name, view)
+            # A report of one sheet of several says which: "Ventas.xlsx (2026)".
+            name = f"{analysis.name} ({analysis.sheet})" if len(analysis.sheets) > 1 else analysis.name
+            return options_for(analysis.df, analysis.types, name, view)
 
         @app.get(f"{base}/a/{{analysis_id}}/report")
         def report(request: Request, analysis_id: str):
@@ -277,9 +283,9 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             log.info("timing report total=%.2fs", time.perf_counter() - start)
             log_event("report", session_of(analysis_id), rows=analysis.df.shape[0], columns=analysis.df.shape[1], lang=lang,
                       own=own(request))
-            stem = Path(analysis.name).name
-            for suffix in (".gz", ".csv", ".tsv", ".txt"):
-                stem = stem[: -len(suffix)] if stem.lower().endswith(suffix) else stem
+            stem = file_stem(analysis.name)
+            if analysis.sheet and len(analysis.sheets) > 1:
+                stem = f"{stem}_{analysis.sheet}"       # one report per sheet
             filename = f"{stem or 'data'}_report.html"
             ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
             return Response(html_text, media_type="text/html; charset=utf-8", headers={
@@ -386,6 +392,25 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             response.headers["X-Analysis-Status"] = status
             response.headers["Cache-Control"] = "no-store"
             return response
+
+        @app.post(f"{base}/a/{{analysis_id}}/sheet")
+        async def change_sheet(request: Request, analysis_id: str):
+            """Analyze another sheet of the same spreadsheet: a new analysis, from the sheets
+            kept when the file was read (the file itself is gone)."""
+            form = await request.form(max_fields=5)
+            sheet = str(form.get("sheet", ""))[:200]
+            if slots is None or not slots.acquire(blocking=False):
+                return upload_page(request, t("error.busy"), status=503)
+            try:
+                new_id = await run_in_threadpool(store.switch_sheet, analysis_id, sheet)
+            except BaseException:
+                slots.release()
+                raise
+            if new_id is None:
+                slots.release()
+                return page(request, "expired.html", code=404)
+            workers.submit(run, new_id, 0, own(request), "finish")
+            return RedirectResponse(f"{base}/a/{new_id}", status_code=303)
 
         @app.post(f"{base}/a/{{analysis_id}}/types")
         async def change_types(request: Request, analysis_id: str):

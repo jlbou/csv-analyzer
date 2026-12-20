@@ -2,6 +2,7 @@
 
     csv-checkup                         open the analyzer in your browser (runs on this computer)
     csv-checkup report data.csv         write data_report.html without opening anything
+                                        (also .xlsx, .xls, .ods: --sheet NAME picks a sheet)
                                         (--lang es: the report in Spanish)
     csv-checkup usage | purge-shares    maintenance of the public server (see docs/deploy-vps.md)
 
@@ -37,10 +38,11 @@ def _version() -> str:
         return "dev"
 
 
-def _report_name(source: Path) -> str:
-    stem = source.name
-    for suffix in (".gz", ".csv", ".tsv", ".txt"):
-        stem = stem[: -len(suffix)] if stem.lower().endswith(suffix) else stem
+def _report_name(source: Path, sheet: str | None = None) -> str:
+    from csv_analyzer.utils.loader import file_stem
+    stem = file_stem(source.name)
+    if sheet:
+        stem = f"{stem}_{sheet}"
     return f"{stem or 'data'}_report.html"
 
 
@@ -63,7 +65,7 @@ def report(args) -> int:
         print(f"error: unknown palette {args.palette!r}; choose one of: {', '.join(PALETTES)}", file=sys.stderr)
         return 2
     try:
-        loaded = load_csv(source, max_bytes=args.max_mb * 1024 * 1024)
+        loaded = load_csv(source, max_bytes=args.max_mb * 1024 * 1024, sheet=args.sheet)
     except CSVLoadError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -76,15 +78,21 @@ def report(args) -> int:
     types = infer_column_types(raw)
     df, failed = apply_types(raw, types)
     view = View(focus=args.focus, group=args.group, agg=args.agg, palette=args.palette)
+    several = loaded.is_spreadsheet and len(loaded.sheets) > 1
+    name = f"{source.name} ({loaded.sheet})" if several else source.name   # as the analyzer names it
     # The report's own words and number format follow --lang; these messages stay in English.
     with using_language(args.lang):
-        html = build_report(df, types, report_options(df, types, source.name, view))
+        html = build_report(df, types, report_options(df, types, name, view))
 
-    out = Path(args.output) if args.output else Path.cwd() / _report_name(source)
+    out = Path(args.output) if args.output else Path.cwd() / _report_name(source, loaded.sheet if several else None)
     out.write_text(html, encoding="utf-8")
     log = sys.stderr
-    print(f"{source.name}: {df.shape[0]:,} rows, {df.shape[1]} columns "
-          f"(separator {loaded.separator!r}, encoding {loaded.encoding})", file=log)
+    how = (f"sheet {loaded.sheet!r}, header on row {loaded.header_row}" if loaded.is_spreadsheet
+           else f"separator {loaded.separator!r}, encoding {loaded.encoding}")
+    print(f"{source.name}: {df.shape[0]:,} rows, {df.shape[1]} columns ({how})", file=log)
+    if several:
+        others = ", ".join(name for name in loaded.sheets if name != loaded.sheet)
+        print(f"  other sheets with data: {others} (choose one with --sheet)", file=log)
     for column, count in failed.items():
         if count:
             print(f"  {column}: {count:,} values could not be read as {types[column].value} and were left empty", file=log)
@@ -164,7 +172,7 @@ def purge_shares(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=Path(sys.argv[0]).stem if Path(sys.argv[0]).stem in ("csv-checkup", "csv-analyzer") else "csv-checkup",
-        description="Analyze CSV files on your own computer: summary, data quality checks and "
+        description="Analyze CSV and Excel files on your own computer: summary, data quality checks and "
                     "interactive charts. With no command, opens the analyzer in your browser.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
@@ -179,9 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve_options(parser)
     serve_options(commands.add_parser("serve", help="open the analyzer in your browser (the default)"))
 
-    p = commands.add_parser("report", help="write the HTML report of a CSV file",
+    p = commands.add_parser("report", help="write the HTML report of a CSV or Excel file",
                             description="Write a self-contained HTML report (the one the analyzer downloads).")
-    p.add_argument("file", help="a .csv, .tsv, .txt or .csv.gz file")
+    p.add_argument("file", help="a .csv, .xlsx, .xls, .ods, .tsv, .txt or .csv.gz file")
+    p.add_argument("--sheet", help="spreadsheets: the sheet to analyze (default: the first one with data)")
     p.add_argument("-o", "--output", help="where to write it (default: <file name>_report.html here)")
     p.add_argument("--focus", help="the numeric column to explain (default: guessed from the names)")
     p.add_argument("--group", help="the column to group by in the relationship chart")

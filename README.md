@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-checkup.svg)](https://pypi.org/project/csv-checkup/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Open a CSV file and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
+Open a CSV file or a spreadsheet (Excel .xlsx and .xls, OpenDocument .ods) and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
 
 ![The analysis of the sample file: columns and their types, summary, data quality checks and what moves with the chosen column](docs/screenshots/overview.png)
 
@@ -32,6 +32,7 @@ Or with pip, in a virtual environment: `pip install csv-checkup`. (The package i
 ```bash
 csv-checkup                        # opens the analyzer in your browser
 csv-checkup report sales.csv       # writes sales_report.html here, without opening anything
+csv-checkup report budget.xlsx --sheet Gastos   # a spreadsheet: the first sheet with data, or the one you name
 ```
 
 The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next free one). It accepts files up to 500 MB (`--max-mb` to change it) and deletes its analyses when you stop it with Ctrl+C. Only the map's background tiles come from the internet.
@@ -100,7 +101,7 @@ The pages are rendered on the server and charts are drawn in the browser by Vega
 
 ## Contributing
 
-Issues are welcome, especially a CSV that is read wrongly. Attach a few rows, with anything private removed. For a pull request, keep it small and add a test that fails without the change. Changes are listed in [CHANGELOG.md](CHANGELOG.md); how a version is published, in [docs/releasing.md](docs/releasing.md).
+Issues are welcome, especially a CSV or a spreadsheet that is read wrongly. Attach a few rows, with anything private removed. For a pull request, keep it small and add a test that fails without the change. Changes are listed in [CHANGELOG.md](CHANGELOG.md); how a version is published, in [docs/releasing.md](docs/releasing.md).
 
 ## License
 

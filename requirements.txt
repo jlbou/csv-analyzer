@@ -8,3 +8,5 @@ uvicorn==0.56.0
 python-multipart==0.0.34
 # Parquet for analyses kept between clicks (web/store.py).
 pyarrow==26.0.1
+# Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets (utils/loader.py).
+python-calamine==0.11.0

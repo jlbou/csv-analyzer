@@ -4,6 +4,7 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ## Unreleased
 
+- Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets, read with [python-calamine](https://github.com/dimastbk/python-calamine). The table is found below a title or notes; every sheet with data can be analyzed (a selector on the page, `--sheet` on the command line). Spreadsheets are read like CSVs, every value as text first, so types are detected the same way.
 - Charts are green by default, in the site's own green (#0B6B52); blue, teal, violet and amber are still in the picker and `--palette`.
 - A design pass after [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky: headings at weight 600 instead of 800, spacing on a 4px grid, controls with 8px corners and cards with 12px, and the home page headline without full stops.
 

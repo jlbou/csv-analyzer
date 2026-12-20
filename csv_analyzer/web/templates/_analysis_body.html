@@ -67,7 +67,22 @@
       <noscript><p><a href="">{{ t("progress.reload") }}</a></p></noscript>
     </section>
   {% else %}
+    {% if analysis.sheet %}
+    <div class="source-line">
+      <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}</p>
+      {% if analysis.sheets|length > 1 %}
+      <form class="sheet-form" method="post" action="{{ base }}/a/{{ id }}/sheet">
+        <label for="sheet">{{ t("analysis.sheet") }}</label>
+        <select id="sheet" name="sheet">
+          {% for name in analysis.sheets %}<option{% if name == analysis.sheet %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-light" type="submit">{{ t("analysis.sheet_open") }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
     <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}</p>
+    {% endif %}
     {% if changed %}
     <div class="change change-{{ changed.kind }}" role="{{ 'alert' if changed.kind != 'ok' else 'status' }}">
       <p>{{ changed.text }}</p>

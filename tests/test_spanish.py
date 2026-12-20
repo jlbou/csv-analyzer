@@ -76,7 +76,7 @@ def test_a_file_that_cant_be_read_says_why_in_spanish(client):
 def test_errors_before_the_upload_are_in_spanish(client):
     missing = client.post("/es/app/analyses", headers={"X-Upload": "fetch"})
     assert missing.json()["message"].startswith("No ha llegado ningún archivo")
-    wrong = client.post("/es/app/analyses", files={"file": ("x.xlsx", b"PK", "application/zip")},
+    wrong = client.post("/es/app/analyses", files={"file": ("x.pdf", b"%PDF", "application/pdf")},
                         headers={"X-Upload": "fetch"})
     assert "Solo se pueden analizar" in wrong.json()["message"]
 

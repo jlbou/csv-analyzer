@@ -9,13 +9,14 @@
   var MB = 1024 * 1024;
   var MAX_SENT = 30 * MB;      // what the server accepts (compressed or not)
   var MAX_ORIGINAL = 50 * MB;  // what the analyzer reads once decompressed
-  var ALLOWED = /\.(csv|tsv|txt|gz)$/i;
+  var ALLOWED = /\.(csv|tsv|txt|gz|xlsx|xls|ods)$/i;
+  var SPREADSHEET = /\.(xlsx|xls|ods)$/i;  // already compressed inside: sent as they are
   var form = document.getElementById("drop");
   // The page's language comes with the form (data-msg-*); English if a page has none.
   var data = (form && form.dataset) || {};
   var MESSAGES = {
     size: data.msgSize || "That file is too large: up to 30 MB can be sent (50 MB once decompressed). Compress it with gzip (.csv.gz) and try again.",
-    type: data.msgType || "Only .csv, .tsv, .txt and .csv.gz files can be analyzed.",
+    type: data.msgType || "Only .csv, .xlsx, .xls, .ods, .tsv, .txt and .csv.gz files can be analyzed.",
     empty: data.msgEmpty || "That file is empty.",
     missing: data.msgMissing || "No file arrived. Choose a file and try again.",
     network: data.msgNetwork || "The file couldn't be sent. Check your connection and try again."
@@ -35,7 +36,7 @@
   }
 
   function compress(file) {
-    if (!window.CompressionStream || /\.gz$/i.test(file.name)) return Promise.resolve(file);
+    if (!window.CompressionStream || /\.gz$/i.test(file.name) || SPREADSHEET.test(file.name)) return Promise.resolve(file);
     var stream = file.stream().pipeThrough(new CompressionStream("gzip"));
     return new Response(stream).blob();
   }

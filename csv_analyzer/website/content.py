@@ -23,10 +23,9 @@ _EN = dict(
     LANG="en",
     LOCALE="en_GB",
     TAGLINE="Drop a CSV. See what's in it.",
-    DESCRIPTION=("Free online CSV analyzer: upload a CSV file and get column types, data quality "
-                 "checks, statistics and interactive charts in seconds. No sign-up; files are "
-                 "analyzed in memory and never stored."),
-    TITLE="CSV Analyzer: free online CSV analysis",
+    DESCRIPTION=("Free online CSV and Excel analyzer: column types, data quality checks, statistics and "
+                 "interactive charts in seconds. No sign-up; files are analyzed in memory and never stored."),
+    TITLE="CSV Analyzer: free online CSV and Excel analysis",
     OG_ALT="CSV Analyzer: drop a CSV and see its column types, missing values and charts",
     OG_IMAGE="og.png",
     SKIP="Skip to content",
@@ -35,10 +34,10 @@ _EN = dict(
     NAV_FAQ="Questions",
     OPEN="Open the analyzer",
     HERO_LINES=["Drop a CSV", "See what’s in it"],
-    HERO_LEAD=("reads any CSV file, works out what each column holds, checks it for problems and "
+    HERO_LEAD=("reads any CSV or Excel file, works out what each column holds, checks it for problems and "
                "draws the charts worth looking at. In seconds, in your browser."),
-    DROP="Drop your CSV here",
-    DROP_HINT=f".csv, .tsv, .txt or .csv.gz, up to {MAX_UPLOAD_MB} MB",
+    DROP="Drop your CSV or Excel file here",
+    DROP_HINT=f".csv, .xlsx, .xls, .ods, .tsv, .txt or .csv.gz, up to {MAX_UPLOAD_MB} MB",
     CHOOSE="Choose a file",
     ANALYZE="Analyze",
     FREE=("Free, no sign-up. Files are analyzed in memory and never stored. No file to hand?"),
@@ -77,8 +76,9 @@ _EN = dict(
     FAQ=[
         ("Which files work?",
          f"CSV files with a header row, separated by commas, semicolons, tabs or pipes, in UTF-8, "
-         f"Windows-1252 or Latin-1. Up to {MAX_UPLOAD_MB} MB; larger files can be compressed with gzip "
-         f"(.csv.gz)."),
+         f"Windows-1252 or Latin-1, and spreadsheets: Excel (.xlsx, .xls) and OpenDocument (.ods). In a "
+         f"spreadsheet, the table is found even below a title, and you can switch between sheets. Up to "
+         f"{MAX_UPLOAD_MB} MB; larger CSV files can be compressed with gzip (.csv.gz)."),
         ("Do I need an account?",
          "No. Drop a file on this page or open the analyzer. It is free."),
         ("Is my data stored?",
@@ -104,7 +104,8 @@ _EN = dict(
     NOT_FOUND_TEXT="The address may be mistyped, or the page has moved.",
     NOT_FOUND_HOME="Go to the home page",
     FEATURE_EXTRA=["Detects number, date, category, identifier and coordinate columns",
-                   "Detects the separator and the encoding"],
+                   "Detects the separator and the encoding",
+                   "Reads Excel and OpenDocument spreadsheets, sheet by sheet"],
     OS="Any (runs in the browser)",
 )
 
@@ -112,10 +113,9 @@ _ES = dict(
     LANG="es",
     LOCALE="es_ES",
     TAGLINE="Sube un CSV. Mira lo que contiene.",
-    DESCRIPTION=("Analizador de CSV online y gratuito: sube un archivo CSV y obtén los tipos de columna, "
-                 "la revisión de calidad de los datos, estadísticas y gráficos interactivos en segundos. "
-                 "Sin registro; los archivos se analizan en memoria y nunca se guardan."),
-    TITLE="CSV Analyzer: analiza archivos CSV online y gratis",
+    DESCRIPTION=("Analizador de CSV y Excel online y gratuito: tipos de columna, revisión de calidad, "
+                 "estadísticas y gráficos interactivos en segundos. Sin registro; los archivos no se guardan."),
+    TITLE="CSV Analyzer: analiza archivos CSV y Excel online y gratis",
     OG_ALT="CSV Analyzer: sube un CSV y mira sus tipos de columna, los valores que faltan y sus gráficos",
     OG_IMAGE="og-es.png",
     SKIP="Ir al contenido",
@@ -124,10 +124,10 @@ _ES = dict(
     NAV_FAQ="Preguntas",
     OPEN="Abrir el analizador",
     HERO_LINES=["Sube un CSV", "Mira lo que contiene"],
-    HERO_LEAD=("lee cualquier archivo CSV, deduce qué contiene cada columna, busca problemas y dibuja "
+    HERO_LEAD=("lee cualquier archivo CSV o Excel, deduce qué contiene cada columna, busca problemas y dibuja "
                "los gráficos que vale la pena mirar. En segundos, en tu navegador."),
-    DROP="Sube tu CSV",
-    DROP_HINT=f".csv, .tsv, .txt o .csv.gz, hasta {MAX_UPLOAD_MB} MB",
+    DROP="Sube tu CSV o Excel",
+    DROP_HINT=f".csv, .xlsx, .xls, .ods, .tsv, .txt o .csv.gz, hasta {MAX_UPLOAD_MB} MB",
     CHOOSE="Elige un archivo",
     ANALYZE="Analizar",
     FREE=("Gratis y sin registro. Los archivos se analizan en memoria y nunca se guardan. "
@@ -167,8 +167,9 @@ _ES = dict(
     FAQ=[
         ("¿Qué archivos funcionan?",
          f"Archivos CSV con una fila de cabecera, separados por comas, puntos y coma, tabuladores o barras "
-         f"verticales, en UTF-8, Windows-1252 o Latin-1. Hasta {MAX_UPLOAD_MB} MB; los más grandes se pueden "
-         f"comprimir con gzip (.csv.gz)."),
+         f"verticales, en UTF-8, Windows-1252 o Latin-1, y hojas de cálculo: Excel (.xlsx, .xls) y OpenDocument "
+         f"(.ods). En una hoja de cálculo, la tabla se encuentra aunque tenga un título encima, y puedes cambiar "
+         f"de hoja. Hasta {MAX_UPLOAD_MB} MB; los CSV más grandes se pueden comprimir con gzip (.csv.gz)."),
         ("¿Necesito una cuenta?",
          "No. Sube un archivo en esta página o abre el analizador. Es gratis."),
         ("¿Se guardan mis datos?",
@@ -194,7 +195,8 @@ _ES = dict(
     NOT_FOUND_TEXT="Puede que la dirección esté mal escrita o que la página se haya movido.",
     NOT_FOUND_HOME="Ir a la página de inicio",
     FEATURE_EXTRA=["Detecta columnas de números, fechas, categorías, identificadores y coordenadas",
-                   "Detecta el separador y la codificación"],
+                   "Detecta el separador y la codificación",
+                   "Lee hojas de cálculo de Excel y OpenDocument, hoja por hoja"],
     OS="Cualquiera (funciona en el navegador)",
 )
 

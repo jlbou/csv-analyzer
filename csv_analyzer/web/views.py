@@ -113,7 +113,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "issues": issues,
         "failed": failed,
         "stats": stats,
-        "separator": separator_label(analysis.separator, t),
+        "separator": separator_label(analysis.separator, t) if analysis.separator else None,
     }
 
 
