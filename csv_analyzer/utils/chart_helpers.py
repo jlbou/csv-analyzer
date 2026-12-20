@@ -146,3 +146,32 @@ def choose_frequency(dates: pd.Series) -> str:
     if span_days <= 5 * 365:
         return "M"
     return "Y"
+
+
+PARTIAL_TOLERANCE = 0.1  # share of a period that may be missing before it counts as incomplete
+
+
+def partial_periods(dates: pd.Series, freq: str) -> tuple[bool, bool]:
+    """Whether the first and the last period of a time chart hold only part of their time.
+
+    Data that ends on 14 June makes June's total look like a fall. A period is partial when
+    another value, one usual gap away, would still have fallen inside it: so dates that are
+    the periods themselves (every 1st of the month) or weekly rows ending in the last week
+    count as complete. Days aren't judged, and a chart of fewer than three points neither.
+    """
+    if freq == "D":
+        return False, False
+    distinct = dates.dropna().drop_duplicates().sort_values()
+    if getattr(distinct.dt, "tz", None) is not None:
+        distinct = distinct.dt.tz_localize(None)
+    periods = distinct.dt.to_period(freq)
+    if periods.nunique() < 3:
+        return False, False
+    first_period, last_period = periods.iloc[0], periods.iloc[-1]
+    # Missing less than a tenth of a period (data from 10:18 on 1 January, to 29 June) is
+    # too little to change the picture, and flagging it would cry wolf on most charts.
+    length = last_period.end_time - last_period.start_time
+    gap = max(distinct.diff().median(), PARTIAL_TOLERANCE * length)  # usual gap between dated values
+    first, last = distinct.iloc[0], distinct.iloc[-1]
+    return (bool(first - gap >= first_period.start_time),
+            bool(last + gap <= last_period.end_time))

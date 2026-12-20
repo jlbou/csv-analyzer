@@ -4,7 +4,7 @@ Works on already-typed data (see utils.types).
 """
 import pandas as pd
 
-from csv_analyzer.i18n import integer, number, percent, text
+from csv_analyzer.i18n import decimal, integer, number, percent, text
 from csv_analyzer.utils.types import ColumnType
 
 MOSTLY_EMPTY_RATIO = 0.5
@@ -16,8 +16,12 @@ EXTREME_FACTOR = 3.0
 MIN_ROWS_FOR_EXTREMES = 100  # percentiles of a handful of values mean nothing
 
 
-def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFrame:
+def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
+                   ambiguous: dict[str, str] | None = None) -> pd.DataFrame:
     """One row per column worth reviewing (missing values, empty, constant, outliers), most missing first.
+
+    ambiguous: numeric columns whose commas could be decimals or thousands, with an example
+    value as written in the file (utils.types.ambiguous_commas).
 
     Columns: column, type, missing (%), issues (human-readable, in the current language),
     empty (no value at all: said once for all such columns by issue_sentences).
@@ -39,6 +43,8 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFra
             if series.nunique() == 1:
                 issues.append(text("issue.constant", value=series.dropna().iloc[0]))
             if types.get(col) is ColumnType.NUMERIC:
+                if ambiguous and col in ambiguous:
+                    issues.append(ambiguous_comma(ambiguous[col]))
                 issues.extend(extreme_values(series))
 
         if issues:
@@ -47,6 +53,13 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType]) -> pd.DataFra
 
     report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues", "empty"])
     return report.sort_values("missing", ascending=False, ignore_index=True, kind="stable")  # ties keep file order
+
+
+def ambiguous_comma(example: str) -> str:
+    """'1,234' read as 1.234: say so, and what it would mean if the comma separates thousands."""
+    read = float(example.replace(",", "."))
+    return text("issue.ambiguous_comma", example=example, read=decimal(read, len(example.split(",")[1])),
+                thousands=example.replace(",", ""))
 
 
 def extreme_values(series: pd.Series) -> list[str]:

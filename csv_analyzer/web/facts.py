@@ -61,8 +61,9 @@ def _key(a: str, b: str) -> tuple:
 class Facts:
     """Computed on first use, then kept."""
 
-    def __init__(self, df: pd.DataFrame, types: dict, previous: "Facts | None" = None):
-        self.df, self.types = df, types
+    def __init__(self, df: pd.DataFrame, types: dict, previous: "Facts | None" = None,
+                 ambiguous: dict | None = None):
+        self.df, self.types, self.ambiguous = df, types, ambiguous or {}
         # Spearman of pairs of columns; after a type change, the pairs of unchanged columns
         # are taken from the same analysis before it (their values didn't change).
         self._pairs = {}
@@ -89,7 +90,7 @@ class Facts:
         lang = language()
         with self._lock:
             if lang not in self._quality:
-                self._quality[lang] = quality_report(self.df, self.types)
+                self._quality[lang] = quality_report(self.df, self.types, self.ambiguous)
             return self._quality[lang]
 
     def numeric(self) -> list[str]:
@@ -171,4 +172,4 @@ def facts_for(analysis) -> Facts:
         return found
     with _facts.lock:
         previous = next((f for (id_, _), f in reversed(_facts.items.items()) if id_ == analysis.id), None)
-    return _facts.put(key, Facts(analysis.df, analysis.types, previous))
+    return _facts.put(key, Facts(analysis.df, analysis.types, previous, getattr(analysis, "ambiguous", None)))

@@ -67,10 +67,9 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 ## Known limitations
 
 - Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
-- `1,234` is read as 1.234 (decimal comma), not 1234. Columns that mix both styles can be misread.
+- `1,234` is read as 1.234 (decimal comma), not 1234: the data checks say so when a column could be either, but there is no way yet to choose the other reading. Columns that mix both styles can be misread.
 - Separator and encoding detection can fail on unusual files, and there is no manual override yet.
 - Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.
-- Time charts don't flag incomplete periods: if the data ends mid-month, the last point covers part of that month.
 - Identifier and free-text columns get no chart.
 - "Extreme values" (more than 3× the 99th percentile, zeros or negatives where the rest has none) point at values worth checking, not confirmed errors.
 

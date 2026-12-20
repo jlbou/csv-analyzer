@@ -15,7 +15,7 @@ import base64
 import html
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -65,6 +65,7 @@ class ReportOptions:
     agg: str = "mean"
     coordinates: tuple[str, str] | None = None
     palette: str | None = None            # chart colours (utils.chart_helpers.PALETTES); None = blue
+    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_commas
 
 
 def build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: ReportOptions) -> str:
@@ -75,7 +76,7 @@ def build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: Report
 
 def _build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: ReportOptions) -> str:
     summary = get_summary(df)
-    quality = quality_report(df, types)
+    quality = quality_report(df, types, options.ambiguous)
     sections = [
         _header(df, summary, quality, options),
         _quality_section(quality, summary["Number of duplicated"]),

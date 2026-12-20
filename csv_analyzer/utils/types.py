@@ -178,6 +178,39 @@ def _number_from_clean(text: pd.Series) -> pd.Series:
     return best.astype("Float64")
 
 
+_ONE_COMMA_GROUP = re.compile(r"^[+-]?\d{1,3}(,\d{3})?$")  # 1,234 or 12: no way to tell the style
+AMBIGUOUS_PROBE = 1000
+
+
+def ambiguous_commas(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict[str, str]:
+    """Numeric columns whose commas could be decimals or thousands, with an example value.
+
+    When every value is like "1,234" or "12", both readings parse all of them and to_number
+    picks the decimal comma (1.234). That is right for a Spanish export and 1,000 times off
+    for an English one; the file alone can't tell, so the quality checks say so.
+    """
+    found = {}
+    for column, column_type in types.items():
+        if column_type is not ColumnType.NUMERIC or column not in raw.columns:
+            continue
+        values = _non_empty(raw[column])
+        # A quick look first: most numeric columns are ruled out by their first values, and a
+        # column of whole numbers with no comma among them (the commonest kind) isn't read whole.
+        probe = _remove_noise(values.head(AMBIGUOUS_PROBE)).str.replace(r"%$", "", regex=True)
+        with_comma = probe[probe.str.contains(",", regex=False)]
+        if with_comma.empty or not _all_one_comma_group(probe):
+            continue
+        if len(values) > len(probe) and not _all_one_comma_group(
+                _remove_noise(values).str.replace(r"%$", "", regex=True)):
+            continue
+        found[column] = str(with_comma.iloc[0])
+    return found
+
+
+def _all_one_comma_group(text: pd.Series) -> bool:
+    return bool(text.str.match(_ONE_COMMA_GROUP).fillna(False).all())
+
+
 def to_datetime(series: pd.Series) -> pd.Series:
     """Parse dates with the single format (from DATE_FORMATS) that fits the most values."""
     return _datetime_from_clean(_clean(series))

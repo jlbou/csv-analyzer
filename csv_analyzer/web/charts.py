@@ -170,10 +170,11 @@ def map_card(df, types, chosen, t) -> dict | None:
             "legend": legend, "focus": focus, "note": note}
 
 
-def report_options(df, types, name: str, view: View):
+def report_options(df, types, name: str, view: View, ambiguous: dict | None = None):
     """What the report shows for these choices: the same defaults as the page (and the
     command line's `csv-analyzer report`), so both always match."""
     from csv_analyzer.utils.report import ReportOptions
     chosen = resolve(df, types, view)
     return ReportOptions(file_name=name, focus=chosen["focus"], group=chosen["group"],
-                         agg=chosen["agg"] or "mean", coordinates=chosen["coordinates"], palette=view.palette)
+                         agg=chosen["agg"] or "mean", coordinates=chosen["coordinates"], palette=view.palette,
+                         ambiguous=ambiguous or {})

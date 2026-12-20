@@ -15,7 +15,7 @@ import pandas as pd
 
 from csv_analyzer.i18n import compact, date, decimal, integer, percent, text
 from csv_analyzer.utils.chart_helpers import (AGGREGATIONS, palette, BASELINE, GRID, INK, INK_SECONDARY, NEUTRAL,
-                          TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, choose_frequency, freq_name,
+                          TAIL_FACTOR, TOP_N, MAX_HEATMAP_COLUMNS, choose_frequency, freq_name, partial_periods,
                           spearman_with)
 
 WIDTH = "container"         # single charts stretch to the page...
@@ -108,12 +108,13 @@ def counts_over_time(series: pd.Series) -> alt.Chart:
     """Rows per day, month or year (chosen from the date range)."""
     dates = series.dropna()
     freq = choose_frequency(dates)
-    counts = dates.dt.to_period(freq).value_counts().sort_index()
+    counts = _every_period(dates.dt.to_period(freq).value_counts().sort_index(), freq)
     data = pd.DataFrame({"when": counts.index.to_timestamp(), "value": counts.values.astype(float)})
+    partial = _mark_partial(data, dates, freq)
     return _line(data, freq, value_title=text("chart.rows"), from_zero=True).properties(
         title=alt.Title(text("chart.over_time.title", period=freq_name(freq), name=series.name),
-                        subtitle=text("chart.over_time.subtitle", count=integer(len(dates)),
-                                      first=date(dates.min()), last=date(dates.max()))))
+                        subtitle=[text("chart.over_time.subtitle", count=integer(len(dates)),
+                                       first=date(dates.min()), last=date(dates.max())), *partial]))
 
 
 # ------------------------------------------------------------ two columns
@@ -141,14 +142,18 @@ def numeric_over_time(df: pd.DataFrame, value: str, date_column: str, agg: str =
     data = df[[date_column, value]].dropna(subset=[date_column])
     freq = choose_frequency(data[date_column])
     grouped = data.groupby(data[date_column].dt.to_period(freq))[value].agg(AGGREGATIONS[agg]).sort_index()
+    if agg in ("sum", "count"):
+        grouped = _every_period(grouped.fillna(0), freq)  # a month without rows adds up to 0
     # A period whose values are all missing has no mean: leave a gap, don't draw a point at NaN.
     grouped = grouped.dropna()
     line_data = pd.DataFrame({"when": grouped.index.to_timestamp(), "value": grouped.values.astype(float)})
+    # A part of a period lowers its sum or count, not its mean or median: only totals are marked.
+    partial = _mark_partial(line_data, data[date_column], freq) if agg in ("sum", "count") else []
     name = text(f"aggname.{agg}")
     return _line(line_data, freq, value_title=text("chart.agg_of", agg=name, value=value),
                  from_zero=agg in ("sum", "count")).properties(
         title=alt.Title(text("chart.value_over_time.title", Agg=name.capitalize(), value=value, period=freq_name(freq)),
-                        subtitle=text("chart.value_over_time.subtitle", date=date_column)))
+                        subtitle=[text("chart.value_over_time.subtitle", date=date_column), *partial]))
 
 
 def correlation(df: pd.DataFrame, matrix: pd.DataFrame | None = None) -> alt.Chart:
@@ -248,25 +253,88 @@ def _hbar(data: pd.DataFrame, label: str, value: str, name: str, value_title: st
     return (bars + tips).properties(width=WIDTH, height=_bar_height(len(data)))
 
 
+def _every_period(values: pd.Series, freq: str) -> pd.Series:
+    """Totals per period with the periods that have no rows put back, at 0: the line used to
+    jump straight over them, as if nothing had happened."""
+    if values.empty:
+        return values
+    every = pd.period_range(values.index.min(), values.index.max(), freq=freq)
+    return values.reindex(every, fill_value=0)
+
+
+def _mark_partial(data: pd.DataFrame, dates: pd.Series, freq: str) -> list[str]:
+    """Flag the incomplete first and last periods in data["partial"]; return the sentences saying so."""
+    data["partial"] = False
+    first, last = partial_periods(dates, freq)
+    if len(data) < 3:
+        return []
+    notes = []
+    if first:
+        data.loc[data.index[0], "partial"] = True
+        notes.append(text("chart.partial.first", period=freq_name(freq), date=date(dates.min())))
+    if last:
+        data.loc[data.index[-1], "partial"] = True
+        notes.append(text("chart.partial.last", period=freq_name(freq), date=date(dates.max())))
+    return notes
+
+
 def _line(data: pd.DataFrame, freq: str, value_title: str, from_zero: bool) -> alt.Chart:
-    """2px line with ringed points, a light wash underneath and the last value labelled."""
+    """2px line with ringed points, a light wash underneath and the last value labelled.
+
+    Periods flagged in data["partial"] (the first and last, when the data covers only part of
+    them) hang off the line as a dashed segment to a hollow point, so a half month doesn't
+    read as a fall.
+    """
     fmt = _TIME_FORMATS[freq]
     y_scale = alt.Scale(zero=from_zero)
-    axis = alt.Axis(format=fmt, grid=False) if freq == "Y" else alt.Axis(grid=False)  # years: no "Jan" on ticks
-    x = alt.X("when:T", title=None, axis=axis)
+    if freq == "Y":
+        axis = alt.Axis(format=fmt, grid=False)  # years: no "Jan" on ticks
+    elif freq == "M":
+        # Ticks on quarters or half years always include January, where the year is written:
+        # left to Vega, the padding could put them on June, October, February... and no year.
+        step = 1 if len(data) <= 12 else 3 if len(data) <= 36 else 6
+        axis = alt.Axis(grid=False, tickCount={"interval": "month", "step": step})
+    else:
+        axis = alt.Axis(grid=False)
+    # a few pixels either side: the first and last points (and the last value's label) used
+    # to be cut in half by the edge of the plot
+    x = alt.X("when:T", title=None, axis=axis, scale=alt.Scale(padding=10))
     y = alt.Y("value:Q", title=value_title, scale=y_scale,
               axis=alt.Axis(format=_axis_format(data["value"].abs().max()), grid=True))
     tooltip = [alt.Tooltip("when:T", title=freq_name(freq).capitalize(), format=fmt),
                alt.Tooltip("value:Q", title=value_title, format=",.4~g")]
-    area = alt.Chart(data).mark_area(opacity=0.08, color=palette().series).encode(x=x, y=y)
-    line = alt.Chart(data).mark_line(
+    partial = data["partial"] if "partial" in data else pd.Series(False, index=data.index)
+    whole = data[~partial]
+    area = alt.Chart(whole).mark_area(opacity=0.08, color=palette().series).encode(x=x, y=y)
+    line = alt.Chart(whole).mark_line(
         point=alt.OverlayMarkDef(filled=True, size=45, stroke="white", strokeWidth=1.5) if len(data) <= 40 else False,
         strokeCap="round", strokeJoin="round").encode(x=x, y=y, tooltip=tooltip)
     # a wide invisible layer so hovering anywhere near a point shows its tooltip
-    hover = alt.Chart(data).mark_point(size=400, opacity=0).encode(x=x, y=y, tooltip=tooltip)
+    hover = alt.Chart(whole).mark_point(size=400, opacity=0).encode(x=x, y=y, tooltip=tooltip)
     last = data.tail(1).assign(text=lambda d: d["value"].map(compact))
-    label = alt.Chart(last).mark_text(align="left", dx=8, color=INK, fontSize=11).encode(x=x, y=y, text="text:N")
-    return (area + line + hover + label).properties(width=WIDTH, height=HEIGHT).interactive(bind_y=False)
+    label = alt.Chart(last).mark_text(align="right", dy=-12, color=INK, fontSize=11).encode(x=x, y=y, text="text:N")
+    layers = [area, line, hover, label]
+    if partial.any():
+        # The zoom's scales take their first domain from the first layer: give it every point.
+        layers = [alt.Chart(data).mark_point(opacity=0).encode(x=x, y=y), *layers[:3],
+                  *_partial_layers(data, partial, x, y, tooltip), label]
+    return alt.layer(*layers).properties(width=WIDTH, height=HEIGHT).interactive(bind_y=False)
+
+
+def _partial_layers(data: pd.DataFrame, partial: pd.Series, x, y, tooltip) -> list:
+    """Each incomplete period: a dashed segment from its neighbour and a hollow point."""
+    positions = [i for i, is_partial in enumerate(partial) if is_partial]
+    segments = pd.concat([data.iloc[[i, i + 1 if i == 0 else i - 1]].assign(segment=n)
+                          for n, i in enumerate(positions)])
+    dashed = alt.Chart(segments).mark_line(strokeDash=[4, 4], strokeCap="round").encode(
+        x=x, y=y, detail="segment:N")
+    points = data[partial].assign(note=text("chart.partial.tooltip"))
+    tip = [*tooltip, alt.Tooltip("note:N", title=" ")]
+    hollow = alt.Chart(points).mark_point(shape="circle", filled=False, fill="white", fillOpacity=1, opacity=1,
+                                          size=50, strokeWidth=2, stroke=palette().series).encode(
+        x=x, y=y, tooltip=tip)
+    hover = alt.Chart(points).mark_point(size=400, opacity=0).encode(x=x, y=y, tooltip=tip)
+    return [dashed, hollow, hover]
 
 
 def _histogram(values: pd.Series) -> pd.DataFrame:

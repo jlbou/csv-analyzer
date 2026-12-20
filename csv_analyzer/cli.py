@@ -54,7 +54,7 @@ def report(args) -> int:
     from csv_analyzer.utils.chart_helpers import PALETTES
     from csv_analyzer.utils.loader import CSVLoadError, load_csv
     from csv_analyzer.utils.report import build_report
-    from csv_analyzer.utils.types import apply_types, infer_column_types
+    from csv_analyzer.utils.types import ambiguous_commas, apply_types, infer_column_types
     from csv_analyzer.web.charts import View, report_options
 
     source = Path(args.file)
@@ -82,7 +82,7 @@ def report(args) -> int:
     name = f"{source.name} ({loaded.sheet})" if several else source.name   # as the analyzer names it
     # The report's own words and number format follow --lang; these messages stay in English.
     with using_language(args.lang):
-        html = build_report(df, types, report_options(df, types, name, view))
+        html = build_report(df, types, report_options(df, types, name, view, ambiguous_commas(raw, types)))
 
     out = Path(args.output) if args.output else Path.cwd() / _report_name(source, loaded.sheet if several else None)
     out.write_text(html, encoding="utf-8")

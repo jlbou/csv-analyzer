@@ -5,6 +5,9 @@ All notable changes to this project. Versions follow [semantic versioning](https
 ## Unreleased
 
 - Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets, read with [python-calamine](https://github.com/dimastbk/python-calamine). The table is found below a title or notes; every sheet with data can be analyzed (a selector on the page, `--sheet` on the command line). Spreadsheets are read like CSVs, every value as text first, so types are detected the same way.
+- Time charts mark an incomplete first or last month or year (the data starts or ends partway through it) with a dashed line, a hollow point and a sentence under the title, so a half month doesn't look like a fall. Only totals (rows, sums, counts) are marked: a part of a month doesn't lower its mean.
+- Months or years without rows show as 0 on totals over time, instead of the line jumping over them. The first and last points are no longer cut in half by the edge of the chart, and monthly axes always show the year.
+- The data checks warn when every value of a numeric column is like "1,234" or "12": it was read with a decimal comma (1.234), and the file can't say whether the comma separates thousands instead.
 - Charts are green by default, in the site's own green (#0B6B52); blue, teal, violet and amber are still in the picker and `--palette`.
 - A design pass after [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky: headings at weight 600 instead of 800, spacing on a 4px grid, controls with 8px corners and cards with 12px, and the home page headline without full stops.
 

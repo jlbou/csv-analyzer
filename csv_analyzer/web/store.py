@@ -29,7 +29,7 @@ from pathlib import Path
 import pandas as pd
 
 from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, load_csv
-from csv_analyzer.utils.types import ColumnType, apply_types, infer_column_types
+from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types
 
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)
@@ -50,11 +50,12 @@ class Analysis:
     sheet: str | None = None         # spreadsheets: the sheet analyzed...
     sheets: list[str] = field(default_factory=list)  # ...and every sheet with data
     header_row: int | None = None    # the row the table's header is on (1 = first row)
+    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_commas
 
     @classmethod
     def from_meta(cls, analysis_id: str, meta: dict, types, failed, df) -> "Analysis":
         return cls(analysis_id, meta["name"], meta.get("encoding"), meta.get("separator"), types, failed, df,
-                   meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"))
+                   meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"), meta.get("ambiguous", {}))
 
 
 @dataclass
@@ -169,7 +170,7 @@ class AnalysisStore:
         df, failed = apply_types(raw, types)
         timings.append(("apply_types", clock() - start))
         df.to_parquet(folder / "typed.parquet", index=False)
-        self._set(folder, meta, status="done", failed=failed)
+        self._set(folder, meta, status="done", failed=failed, ambiguous=ambiguous_commas(raw, types))
 
     def switch_sheet(self, analysis_id: str, sheet: str) -> str | None:
         """A new analysis of another sheet of the same spreadsheet, ready for finish().
@@ -215,10 +216,12 @@ class AnalysisStore:
         raw.to_parquet(folder / "raw.parquet", index=False)
         df, failed = apply_types(raw, types)
         df.to_parquet(folder / "typed.parquet", index=False)
+        ambiguous = ambiguous_commas(raw, types)
         self._write_meta(folder, {"status": "done", "name": name, "encoding": encoding, "separator": separator,
                                   "rows": len(raw), "columns": [str(c) for c in raw.columns],
-                                  "types": {c: t.value for c, t in types.items()}, "failed": failed})
-        return Analysis(analysis_id, name, encoding, separator, types, failed, df)
+                                  "types": {c: t.value for c, t in types.items()}, "failed": failed,
+                                  "ambiguous": ambiguous})
+        return Analysis(analysis_id, name, encoding, separator, types, failed, df, ambiguous=ambiguous)
 
     # ------------------------------------------------------------------ read
     def progress(self, analysis_id: str) -> Progress | None:
@@ -262,6 +265,7 @@ class AnalysisStore:
             changed = {c: t for c, t in types.items() if c in current and current[c] is not t}
             df = pd.read_parquet(folder / "typed.parquet")
             failed = dict(meta["failed"])
+            ambiguous = dict(meta.get("ambiguous", {}))
             report = []
             if changed:
                 raw = pd.read_parquet(folder / "raw.parquet", columns=list(changed))
@@ -278,13 +282,16 @@ class AnalysisStore:
                     else:
                         df[column] = converted[column]
                         failed.pop(column, None)
+                        ambiguous.pop(column, None)
+                        ambiguous.update(ambiguous_commas(raw[[column]], {column: new_type}))
                         if column in newly_failed:
                             failed[column] = newly_failed[column]
                         current[column] = new_type
                     report.append(change)
                 if any(change.applied for change in report):
                     df.to_parquet(folder / "typed.parquet", index=False)
-                    self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed)
+                    self._set(folder, meta, types={c: t.value for c, t in current.items()}, failed=failed,
+                              ambiguous=ambiguous)
             return Analysis.from_meta(analysis_id, meta, current, failed, df), report
 
     # ------------------------------------------------------------------ clean-up

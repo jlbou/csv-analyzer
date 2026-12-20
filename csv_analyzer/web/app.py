@@ -269,7 +269,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             from csv_analyzer.web.charts import report_options as options_for
             # A report of one sheet of several says which: "Ventas.xlsx (2026)".
             name = f"{analysis.name} ({analysis.sheet})" if len(analysis.sheets) > 1 else analysis.name
-            return options_for(analysis.df, analysis.types, name, view)
+            return options_for(analysis.df, analysis.types, name, view, analysis.ambiguous)
 
         @app.get(f"{base}/a/{{analysis_id}}/report")
         def report(request: Request, analysis_id: str):
