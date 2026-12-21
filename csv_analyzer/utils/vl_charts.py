@@ -68,7 +68,9 @@ def numeric_distribution(series: pd.Series) -> alt.Chart:
         # the boxplot below carries the x axis; repeating its labels here is noise
         x=alt.X("start:Q", title=None, scale=x_scale, axis=alt.Axis(labels=False, domain=False)),
         x2="end:Q",
-        y=alt.Y("rows:Q", title=text("chart.rows"), axis=alt.Axis(format=_axis_format(bins["rows"].max()), grid=True)),
+        # room above the tallest bar for the median's label, which was drawn over it
+        y=alt.Y("rows:Q", title=text("chart.rows"), scale=alt.Scale(domain=[0, float(bins["rows"].max()) * 1.15]),
+                axis=alt.Axis(format=_axis_format(bins["rows"].max()), grid=True)),
         # with x2 set, Vega-Lite would draw a horizontal bar; y2 = 0 makes it a column from the axis up
         y2=alt.datum(0),
         tooltip=[alt.Tooltip("range:N", title=name), alt.Tooltip("rows:Q", title=text("chart.rows"), format=",")],

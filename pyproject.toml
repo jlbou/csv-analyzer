@@ -43,7 +43,7 @@ csv-checkup = "csv_analyzer.cli:main"
 csv-analyzer = "csv_analyzer.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest>=8", "httpx>=0.27", "vl-convert-python>=1.7"]
+test = ["pytest>=8", "pytest-xdist>=3.6", "httpx2>=2.18", "vl-convert-python>=1.7"]
 
 [project.urls]
 Homepage = "https://csv.jlbou.dev"
@@ -68,3 +68,8 @@ csv_analyzer = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# One process per core (pytest-xdist): several times faster than one after another.
+# "-p no:xdist" runs them in one process, e.g. to debug with breakpoints.
+addopts = "-n auto"
+# A deprecation in a dependency is a failure, not a line in a summary nobody reads.
+filterwarnings = ["error::DeprecationWarning"]

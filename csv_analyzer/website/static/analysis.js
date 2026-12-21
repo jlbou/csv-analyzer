@@ -84,12 +84,27 @@
   var LANG = document.documentElement.lang || "en";
   var CHART_FAILED = document.documentElement.getAttribute("data-chart-failed") || "This chart could not be drawn: ";
 
+  // Stacked charts (a histogram over its boxplot) can't take the container's width in
+  // Vega-Lite, so they come with a fixed one that overflowed the narrower cards (column
+  // details beside its table): give each part the width there is, down to a readable minimum.
+  var STACKED_ROOM = 90;     // the y axis, its title and the padding around the plot
+  var STACKED_MIN = 200;
+  function fitStacked(spec, el) {
+    if (!spec.vconcat || !el.clientWidth) return spec;
+    var width = Math.max(STACKED_MIN, el.clientWidth - STACKED_ROOM);
+    spec.vconcat.forEach(function (part) {
+      if (typeof part.width === "number") part.width = width;
+      (part.layer || []).forEach(function (layer) { if (typeof layer.width === "number") layer.width = width; });
+    });
+    return spec;
+  }
+
   function drawCharts(scope) {
     if (!window.vegaEmbed) return;
     scope.querySelectorAll(".chart[data-spec-id]").forEach(function (el) {
       var data = document.getElementById(el.getAttribute("data-spec-id"));
       if (!data) return;
-      vegaEmbed(el, JSON.parse(data.textContent), EMBED).catch(function (err) {
+      vegaEmbed(el, fitStacked(JSON.parse(data.textContent), el), EMBED).catch(function (err) {
         el.textContent = CHART_FAILED + err.message;
       });
     });

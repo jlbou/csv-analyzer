@@ -1,4 +1,5 @@
 -r requirements.txt
 pytest==9.2.0
-httpx==0.29.0  # FastAPI TestClient
+httpx2==2.18.1  # FastAPI TestClient (Starlette warns with the old httpx)
+pytest-xdist==3.9.0  # the tests run in parallel: -n auto in pyproject.toml
 vl-convert-python==1.9.0
