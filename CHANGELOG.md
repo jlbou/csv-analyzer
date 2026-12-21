@@ -2,21 +2,21 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0 — 2026-12-21
 
-- The histogram of a column no longer overflows the column details card (it was cut on the right, with a scroll bar): it takes the width there is. The median's label no longer sits on top of the tallest bar.
-- Tests run in parallel (pytest-xdist, `-n auto`), use httpx2 for FastAPI's TestClient (no more Starlette deprecation warning) and treat any deprecation warning as a failure.
-
-- "Download the data, cleaned": a CSV (UTF-8 with BOM, commas) with numbers, dates and yes/no written one way (1234.5, 2026-12-21, true), spaces around values and cells holding only "-" or "?" cleared, duplicated rows and empty columns removed. Each correction is a box ticked by default; a value that doesn't fit its column's type is kept as written, so nothing is lost. On the command line: `csv-checkup clean`. Downloads are counted in `stats` ("cleans").
-
-- "Doesn't look right? Read the file again": choose the separator, the encoding, the header row and the decimal separator when the guess was wrong. The file is read again as a new analysis, so the first one stays as it was. On the command line: `--sep`, `--encoding`, `--header-row`, `--decimal`. To make this possible the online version now keeps the file as sent for as long as its analysis (30 minutes after the last click, in memory), instead of deleting it once read; the privacy page says so.
+Excel files, a clean CSV to download, and a way to correct what was guessed wrong.
 
 - Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets, read with [python-calamine](https://github.com/dimastbk/python-calamine). The table is found below a title or notes; every sheet with data can be analyzed (a selector on the page, `--sheet` on the command line). Spreadsheets are read like CSVs, every value as text first, so types are detected the same way.
+- "Download the data, cleaned", and `csv-checkup clean`: a CSV (UTF-8 with BOM, commas) with numbers, dates and yes/no written one way (1234.5, 2026-12-21, true), spaces around values and cells holding only "-" or "?" cleared, duplicated rows and empty columns removed. Each correction can be switched off; a value that doesn't fit its column's type is kept as written, so nothing is lost.
+- "Doesn't look right? Read the file again": choose the separator, the encoding, the header row and the decimal separator when the guess was wrong. The file is read again as a new analysis, so the first one stays as it was. On the command line: `--sep`, `--encoding`, `--header-row`, `--decimal`.
+- The data checks warn when every value of a numeric column is like "1,234" or "12": it was read with a decimal comma (1.234), and the file alone can't say whether the comma separates thousands. Choosing the decimal separator answers it.
 - Time charts mark an incomplete first or last month or year (the data starts or ends partway through it) with a dashed line, a hollow point and a sentence under the title, so a half month doesn't look like a fall. Only totals (rows, sums, counts) are marked: a part of a month doesn't lower its mean.
-- Months or years without rows show as 0 on totals over time, instead of the line jumping over them. The first and last points are no longer cut in half by the edge of the chart, and monthly axes always show the year.
-- The data checks warn when every value of a numeric column is like "1,234" or "12": it was read with a decimal comma (1.234), and the file can't say whether the comma separates thousands instead.
+- Months or years without rows show as 0 on totals over time, instead of the line jumping over them.
 - Charts are green by default, in the site's own green (#0B6B52); blue, teal, violet and amber are still in the picker and `--palette`.
+- Fixed: the first and last points of time charts were cut in half by the edge of the chart, and monthly axes could lose the year; the histogram overflowed the column details card, and the median's label sat on top of the tallest bar; "1 duplicated rows".
 - A design pass after [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky: headings at weight 600 instead of 800, spacing on a 4px grid, controls with 8px corners and cards with 12px, and the home page headline without full stops.
+- The online version keeps the file as sent for as long as its analysis (30 minutes after the last click, in memory), so it can be read again; the privacy page says so. Clean downloads are counted in `stats` ("cleans").
+- Development: the tests run in parallel (pytest-xdist), use httpx2 for FastAPI's TestClient, and treat any deprecation warning as a failure.
 
 ## 0.2.0 — 2026-12-17
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csv-checkup"
-version = "0.2.0"
+version = "0.3.0"
 description = "Analyze any CSV file in your browser: summary, data quality checks and interactive charts, without writing code."
 readme = "README.md"
 requires-python = ">=3.12"
