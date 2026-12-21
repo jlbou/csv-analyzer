@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from csv_analyzer.i18n import LANGUAGES, long_date, text, using_language, vega_locale_json
+from csv_analyzer.utils.clean import CleanOptions, clean_data, to_csv_bytes
 from csv_analyzer.utils.loader import file_stem
 from csv_analyzer.utils.report import ReportOptions, add_share_header, build_report
 from csv_analyzer.utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
@@ -45,6 +46,7 @@ from csv_analyzer.web.charts import View
 from csv_analyzer.web.views import change_message, page_context, progress_context, read_options_from, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
+CLEAN_FIELDS = ("types", "blanks", "duplicates", "empty_columns")
 
 
 
@@ -293,6 +295,32 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             filename = f"{stem or 'data'}_report.html"
             ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
             return Response(html_text, media_type="text/html; charset=utf-8", headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
+                "Cache-Control": "no-store"})
+
+        @app.get(f"{base}/a/{{analysis_id}}/clean")
+        def clean(request: Request, analysis_id: str):
+            """The data as a clean CSV, with the corrections ticked on the page (utils.clean)."""
+            analysis = store.get(analysis_id)
+            raw = store.raw(analysis_id) if analysis else None
+            if analysis is None or raw is None:
+                return page(request, "expired.html", code=404)
+            ticked = request.query_params
+            # the form sends every ticked box as "1"; with none ticked it still sends "sent"
+            options = CleanOptions(**{name: ticked.get(name) == "1" for name in CLEAN_FIELDS}) \
+                if "sent" in ticked else CleanOptions()
+            start = time.perf_counter()
+            cleaned, _ = clean_data(raw, analysis.df, analysis.types, options)
+            body = to_csv_bytes(cleaned)
+            log.info("timing clean total=%.2fs", time.perf_counter() - start)
+            log_event("clean", session_of(analysis_id), rows=len(cleaned), columns=len(cleaned.columns), lang=lang,
+                      own=own(request))
+            stem = file_stem(analysis.name)
+            if analysis.sheet and len(analysis.sheets) > 1:
+                stem = f"{stem}_{analysis.sheet}"
+            filename = f"{stem or 'data'}_clean.csv"
+            ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
+            return Response(body, media_type="text/csv; charset=utf-8", headers={
                 "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
                 "Cache-Control": "no-store"})
 

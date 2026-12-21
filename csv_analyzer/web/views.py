@@ -154,6 +154,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "stats": stats,
         "separator": separator_label(analysis.separator, t) if analysis.separator else None,
         "read_form": read_form(analysis, t),
+        "clean_form": {"duplicates": duplicates, "empty_columns": int(quality["empty"].sum()) if len(quality) else 0},
     }
 
 

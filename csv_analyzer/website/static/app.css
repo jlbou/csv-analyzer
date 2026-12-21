@@ -51,6 +51,13 @@ details.read-again, details.read-again:last-of-type { font-size: 14px; padding: 
 .read-fields select, .read-fields input { min-height: 44px; padding: 8px 12px; font: inherit; color: #14201A;
                                           background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 8px; }
 .read-fields input { width: 8em; }
+.clean-download { padding: 20px 24px; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 12px; }
+.clean-download h2 { margin: 0 0 4px; font-size: 17px; }
+.clean-download .hint { margin: 0 0 12px; }
+.clean-download form { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 14px; }
+.clean-download label { display: flex; gap: 8px; align-items: center; min-height: 36px; color: #14201A; }
+.clean-download input[type=checkbox] { width: 18px; height: 18px; accent-color: #0B6B52; }
+.clean-download .btn { margin-top: 8px; }
 .notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: #FCEBD8; color: #5E330A; font-size: 15px; }
 
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }

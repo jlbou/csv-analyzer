@@ -289,6 +289,13 @@ class AnalysisStore:
         types = {c: ColumnType(t) for c, t in meta["types"].items()}
         return Analysis.from_meta(analysis_id, meta, types, meta["failed"], df)
 
+    def raw(self, analysis_id: str) -> pd.DataFrame | None:
+        """The table as read from the file, every value as text (for the clean download)."""
+        folder = self._live_folder(analysis_id)
+        if folder is None or not (folder / "raw.parquet").exists():
+            return None
+        return pd.read_parquet(folder / "raw.parquet")
+
     def set_types(self, analysis_id: str, types: dict[str, ColumnType]) -> tuple[Analysis, list[TypeChange]] | None:
         """Convert the original text again for the columns whose type the visitor changed.
 

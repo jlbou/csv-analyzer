@@ -24,7 +24,7 @@ from statistics import median
 
 ENV_VAR = "USAGE_LOG"
 OWN_ENV_VAR = "OWN_NETWORKS"
-EVENTS = ("visit", "upload", "upload_error", "report", "share_created", "share_deleted")
+EVENTS = ("visit", "upload", "upload_error", "report", "clean", "share_created", "share_deleted")
 
 
 def shorten(ip: str) -> str:
@@ -71,7 +71,8 @@ def log_event(kind: str, session: str, rows: int | None = None, columns: int | N
 
 
 def summarize(lines) -> list[dict]:
-    """Per day: sessions, uploads (and how many in Spanish), failed uploads, reports, share links,
+    """Per day: sessions, uploads (and how many in Spanish), failed uploads, reports, clean
+    downloads, share links,
     median rows and MB of uploads; your own events only in the "own" count."""
     days: dict[str, dict] = defaultdict(lambda: {"sessions": set(), "events": Counter(), "rows": [], "mb": [],
                                                  "uploads_es": 0, "own": 0})
@@ -97,6 +98,7 @@ def summarize(lines) -> list[dict]:
         "uploads_es": v["uploads_es"],
         "failed": v["events"]["upload_error"],
         "reports": v["events"]["report"],
+        "cleans": v["events"]["clean"],
         "shares": v["events"]["share_created"],
         "median_rows": int(median(v["rows"])) if v["rows"] else 0,
         "median_mb": round(median(v["mb"]), 2) if v["mb"] else 0,
@@ -112,7 +114,8 @@ def main(argv: list[str]) -> None:
         return
     with open(path, encoding="utf-8") as f:
         rows = summarize(f)
-    header = ["day", "sessions", "uploads", "uploads_es", "failed", "reports", "shares", "median_rows", "median_mb", "own"]
+    header = ["day", "sessions", "uploads", "uploads_es", "failed", "reports", "cleans", "shares", "median_rows",
+              "median_mb", "own"]
     print("  ".join(f"{h:>11}" for h in header))
     for row in rows:
         print("  ".join(f"{row[h]!s:>11}" for h in header))

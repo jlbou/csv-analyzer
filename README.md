@@ -15,6 +15,7 @@ There are good open-source profiling libraries for people who write Python in no
 - **Messy files work as they are.** Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected. So are decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages, day-first dates (`25/12/2023`), codes with leading zeros (`08001`) and ids. An export from a Spanish or German Excel needs no settings.
 - **Problems are written as sentences**, such as "rating: 30.0% missing", "price: 3 value(s) above 3× the 99th percentile (max 11,245, p99 980)" or "8 empty columns, with no value at all: …". Not a wall of statistics to interpret.
 - **No code, no notebook.** One command opens it in the browser; choices are dropdowns.
+- **The data, cleaned.** Download a CSV (UTF-8, commas) with numbers, dates and yes/no written one way, spaces and "-" cells cleared, duplicated rows and empty columns removed: each correction can be switched off, and a value that doesn't fit its column's type is kept as written.
 - **A report anyone can open.** One HTML file with everything embedded (charts, map, fonts). It works offline, except for the map's background, and identifier columns (emails, phones, ids) never show their values.
 
 ## Install
@@ -42,6 +43,8 @@ The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next f
 ```bash
 csv-checkup report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
 ```
+
+`csv-checkup clean sales.csv` writes `sales_clean.csv`, cleaned as the analyzer's download is; `--no-types`, `--no-blanks`, `--keep-duplicates` and `--keep-empty-columns` switch corrections off, and the read options (`--sheet`, `--sep`, `--encoding`, `--header-row`, `--decimal`) work as for `report`.
 
 `--lang es` writes the report in Spanish, with Spanish number format (1.234,5). It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-checkup --help` and `csv-checkup report --help` list everything.
 

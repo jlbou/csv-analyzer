@@ -97,7 +97,8 @@ def issue_sentences(quality: pd.DataFrame, duplicates: int) -> list[tuple[str | 
     """
     sentences: list[tuple[str | None, str]] = []
     if duplicates:
-        sentences.append((None, text("issue.duplicates", count=integer(duplicates))))
+        sentences.append((None, text("issue.duplicates_one") if duplicates == 1
+                          else text("issue.duplicates", count=integer(duplicates))))
     empty = [row.column for row in quality.itertuples() if row.empty]
     if len(empty) == 1:
         sentences.append((empty[0], text("issue.empty")))

@@ -34,7 +34,7 @@ def test_summary_per_day():
         '{"ts": "2026-12-15T09:00:00+00:00", "event": "upload_error", "session": "c", "mb": 0.1}',
     ]
     days = summarize(lines)
-    assert days[0] == {"day": "2026-12-14", "sessions": 2, "uploads": 2, "uploads_es": 0, "failed": 0, "reports": 1,
+    assert days[0] == {"day": "2026-12-14", "sessions": 2, "uploads": 2, "uploads_es": 0, "failed": 0, "reports": 1, "cleans": 0,
                        "shares": 0, "median_rows": 200, "median_mb": 2.0, "own": 0}
     assert days[1]["failed"] == 1 and days[1]["uploads"] == 0
 

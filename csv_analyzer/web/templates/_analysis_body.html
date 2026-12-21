@@ -168,6 +168,23 @@
     </section>
     {% endif %}
 
+    <section class="clean-download" aria-labelledby="clean-heading">
+      <h2 id="clean-heading">{{ t("clean.heading") }}</h2>
+      <p class="hint">{{ t("clean.lead") }}</p>
+      <form method="get" action="{{ base }}/a/{{ id }}/clean">
+        <input type="hidden" name="sent" value="1">
+        <label><input type="checkbox" name="types" value="1" checked> {{ t("clean.types") }}</label>
+        <label><input type="checkbox" name="blanks" value="1" checked> {{ t("clean.blanks") }}</label>
+        {% if clean_form.duplicates %}
+        <label><input type="checkbox" name="duplicates" value="1" checked> {% if clean_form.duplicates == 1 %}{{ t("clean.duplicates_one") }}{% else %}{{ t("clean.duplicates", count=clean_form.duplicates) }}{% endif %}</label>
+        {% endif %}
+        {% if clean_form.empty_columns %}
+        <label><input type="checkbox" name="empty_columns" value="1" checked> {% if clean_form.empty_columns == 1 %}{{ t("clean.empty_columns_one") }}{% else %}{{ t("clean.empty_columns", count=clean_form.empty_columns) }}{% endif %}</label>
+        {% endif %}
+        <button class="btn btn-light" type="submit">{{ t("clean.submit") }}</button>
+      </form>
+    </section>
+
     <form class="palette-picker" method="get" action="{{ base }}/a/{{ id }}" data-view="palette">
       {{ keep(view, "palette") }}
       <fieldset>

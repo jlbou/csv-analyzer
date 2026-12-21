@@ -4,6 +4,8 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ## Unreleased
 
+- "Download the data, cleaned": a CSV (UTF-8 with BOM, commas) with numbers, dates and yes/no written one way (1234.5, 2026-12-21, true), spaces around values and cells holding only "-" or "?" cleared, duplicated rows and empty columns removed. Each correction is a box ticked by default; a value that doesn't fit its column's type is kept as written, so nothing is lost. On the command line: `csv-checkup clean`. Downloads are counted in `stats` ("cleans").
+
 - "Doesn't look right? Read the file again": choose the separator, the encoding, the header row and the decimal separator when the guess was wrong. The file is read again as a new analysis, so the first one stays as it was. On the command line: `--sep`, `--encoding`, `--header-row`, `--decimal`. To make this possible the online version now keeps the file as sent for as long as its analysis (30 minutes after the last click, in memory), instead of deleting it once read; the privacy page says so.
 
 - Excel (.xlsx, .xls) and OpenDocument (.ods) spreadsheets, read with [python-calamine](https://github.com/dimastbk/python-calamine). The table is found below a title or notes; every sheet with data can be analyzed (a selector on the page, `--sheet` on the command line). Spreadsheets are read like CSVs, every value as text first, so types are detected the same way.
