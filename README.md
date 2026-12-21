@@ -2,20 +2,21 @@
 
 [![tests](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/jlbou/csv-analyzer/actions/workflows/tests.yml) [![PyPI](https://img.shields.io/pypi/v/csv-checkup.svg)](https://pypi.org/project/csv-checkup/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Open a CSV file or a spreadsheet (Excel .xlsx and .xls, OpenDocument .ods) and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It runs on your own computer, so the data never leaves it. It also writes a single-file HTML report you can send to anyone.
+Open a CSV file or a spreadsheet (Excel .xlsx and .xls, OpenDocument .ods) and get, in seconds and without writing code: what each column is, what is wrong with the data, and interactive charts of what matters. It also gives you the data back as a clean CSV, and a single-file HTML report you can send to anyone. It runs on your own computer, so the data never leaves it, in English or Spanish.
 
-![The analysis of the sample file: columns and their types, summary, data quality checks and what moves with the chosen column](docs/screenshots/overview.png)
+![The analysis of the sample file: columns and their types, summary, data quality checks and the clean download](docs/screenshots/overview.png)
 
-Try it online first at **[csv.jlbou.dev](https://csv.jlbou.dev)** (files up to 30 MB, deleted 30 minutes after your last click).
+Try it online first at **[csv.jlbou.dev](https://csv.jlbou.dev)**, or [in Spanish](https://csv.jlbou.dev/es/) (files up to 30 MB, deleted 30 minutes after your last click).
 
 ## Why another one
 
 There are good open-source profiling libraries for people who write Python in notebooks. This is for the moment before that, or instead of it: someone has a file and wants to know what is in it.
 
-- **Messy files work as they are.** Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected. So are decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages, day-first dates (`25/12/2023`), codes with leading zeros (`08001`) and ids. An export from a Spanish or German Excel needs no settings.
-- **Problems are written as sentences**, such as "rating: 30.0% missing", "price: 3 value(s) above 3× the 99th percentile (max 11,245, p99 980)" or "8 empty columns, with no value at all: …". Not a wall of statistics to interpret.
+- **Messy files work as they are.** Separator (`,` `;` tab `|`) and encoding (UTF-8, Windows-1252, Latin-1) are detected. So are decimal commas (`1.234,5`), prices with currency symbols (`$1,234.00`, `12 €`), percentages, day-first dates (`25/12/2023`), codes with leading zeros (`08001`) and ids. An export from a Spanish or German Excel needs no settings. In a spreadsheet, the table is found below a title or notes. When a guess is still wrong, choose the separator, encoding, header row or decimal separator and the file is read again.
+- **Problems are written as sentences**, such as "rating: 30.0% missing", "price: 3 value(s) above 3× the 99th percentile (max 11,245, p99 980)" or "“1,250” was read with a decimal comma (1.250); if the comma separates thousands (1250), these values are 1,000 times larger". Not a wall of statistics to interpret.
+- **Charts that don't mislead.** A month the data covers only partly is marked as incomplete instead of looking like a fall, months without rows count as zero, and a long tail is cut and said so.
 - **No code, no notebook.** One command opens it in the browser; choices are dropdowns.
-- **The data, cleaned.** Download a CSV (UTF-8, commas) with numbers, dates and yes/no written one way, spaces and "-" cells cleared, duplicated rows and empty columns removed: each correction can be switched off, and a value that doesn't fit its column's type is kept as written.
+- **The data, cleaned.** Download a CSV (UTF-8, commas, opens in Excel with its accents) with numbers, dates and yes/no written one way, spaces and "-" cells cleared, duplicated rows and empty columns removed: each correction can be switched off, and a value that doesn't fit its column's type is kept as written.
 - **A report anyone can open.** One HTML file with everything embedded (charts, map, fonts). It works offline, except for the map's background, and identifier columns (emails, phones, ids) never show their values.
 
 ## Install
@@ -33,20 +34,25 @@ Or with pip, in a virtual environment: `pip install csv-checkup`. (The package i
 ```bash
 csv-checkup                        # opens the analyzer in your browser
 csv-checkup report sales.csv       # writes sales_report.html here, without opening anything
+csv-checkup clean sales.csv        # writes sales_clean.csv: the data, cleaned
 csv-checkup report budget.xlsx --sheet Gastos   # a spreadsheet: the first sheet with data, or the one you name
 ```
 
 The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next free one). It accepts files up to 500 MB (`--max-mb` to change it) and deletes its analyses when you stop it with Ctrl+C. Only the map's background tiles come from the internet.
 
-`report` chooses the same charts as the analyzer. Steer it with options:
+`report` chooses the same charts as the analyzer. Steer it with options; `--lang es` writes it in Spanish, with Spanish number format (1.234,5):
 
 ```bash
 csv-checkup report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
 ```
 
-`csv-checkup clean sales.csv` writes `sales_clean.csv`, cleaned as the analyzer's download is; `--no-types`, `--no-blanks`, `--keep-duplicates` and `--keep-empty-columns` switch corrections off, and the read options (`--sheet`, `--sep`, `--encoding`, `--header-row`, `--decimal`) work as for `report`.
+`clean` applies every correction the analyzer's download offers; `--no-types`, `--no-blanks`, `--keep-duplicates` and `--keep-empty-columns` switch them off. Both commands take the same read options when a guess is wrong: `--sheet`, `--sep`, `--encoding`, `--header-row` and `--decimal`:
 
-`--lang es` writes the report in Spanish, with Spanish number format (1.234,5). It prints the report's path on its own line (handy in scripts) and any values that could not be read on stderr. `csv-checkup --help` and `csv-checkup report --help` list everything.
+```bash
+csv-checkup clean export.csv --header-row 3 --decimal . --keep-duplicates
+```
+
+Both print the file they wrote on its own line on stdout (handy in scripts), and what they found or changed on stderr. `csv-checkup --help`, `csv-checkup report --help` and `csv-checkup clean --help` list everything.
 
 ## What you get
 
@@ -72,6 +78,7 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 - Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
 - `1,234` is read as 1.234 (decimal comma), not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. Columns that mix both styles can be misread.
 - Separator, encoding, header row and decimal separator are guessed. When a guess is wrong, choose them under "Doesn't look right?" on the page, or with `--sep`, `--encoding`, `--header-row` and `--decimal`.
+- Spreadsheets: formulas are read as the values last saved, a merged cell keeps its value only in its first cell, and password-protected files can't be read.
 - Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.
 - Identifier and free-text columns get no chart.
 - "Extreme values" (more than 3× the 99th percentile, zeros or negatives where the rest has none) point at values worth checking, not confirmed errors.
@@ -82,7 +89,7 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 git clone https://github.com/jlbou/csv-analyzer.git
 cd csv-analyzer
 pip install -e ".[test]"
-pytest
+pytest                             # in parallel, one process per core; -p no:xdist for one process
 ```
 
 Every push runs the tests on Linux, Windows and macOS with Python 3.12 and 3.13, and builds and installs the package in a clean environment ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
@@ -107,4 +114,4 @@ Issues are welcome, especially a CSV or a spreadsheet that is read wrongly. Atta
 
 ## License
 
-[MIT](LICENSE). The package includes, unchanged, [Vega, Vega-Lite and vega-embed](https://vega.github.io) (BSD-3-Clause), [Leaflet](https://leafletjs.com) (BSD-2-Clause) and the [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) font (SIL Open Font License); their licences are next to them in the package.
+[MIT](LICENSE). The package includes, unchanged, [Vega, Vega-Lite, vega-embed and vega-interpreter](https://vega.github.io) (BSD-3-Clause), [Leaflet](https://leafletjs.com) (BSD-2-Clause) and the [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) font (SIL Open Font License); their licences are next to them in the package.
