@@ -203,3 +203,10 @@ def test_an_amount_column_with_marks_is_cleaned_as_numbers():
     out, summary = clean_data(raw, apply_types(raw, types)[0], types)
     assert as_csv(out) == "city,amount\nVigo,1234.5\nLugo,980\nVigo,2150\nLeón,\n"
     assert summary.emptied == 1 and summary.kept_as_text == {}
+
+
+def test_empty_cells_are_not_counted_as_trimmed():
+    """An empty cell is not equal to itself (NaN), so each one was reported as a trimmed value."""
+    raw = load_csv(b"a,b\n1,x\n2,\n3, y\n").df
+    _, summary = clean_data(raw, raw, {})
+    assert summary.trimmed == 1

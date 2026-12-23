@@ -60,7 +60,7 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
         text = raw[column] if isinstance(raw[column].dtype, pd.StringDtype) else raw[column].astype("string")
         if options.blanks:
             stripped = text.str.strip()
-            summary.trimmed += int((stripped != text).fillna(False).sum())
+            summary.trimmed += int((text.notna() & (stripped != text)).fillna(False).sum())
             no_value = stripped.str.lower().isin(NO_VALUE).fillna(False)
             summary.emptied += int(no_value.sum())
             text = stripped.mask(no_value | (stripped == ""))
