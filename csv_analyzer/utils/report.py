@@ -65,7 +65,7 @@ class ReportOptions:
     agg: str = "mean"
     coordinates: tuple[str, str] | None = None
     palette: str | None = None            # chart colours (utils.chart_helpers.PALETTES); None = blue
-    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_commas
+    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_thousands
 
 
 def build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: ReportOptions) -> str:

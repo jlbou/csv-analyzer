@@ -20,8 +20,8 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
                    ambiguous: dict[str, str] | None = None) -> pd.DataFrame:
     """One row per column worth reviewing (missing values, empty, constant, outliers), most missing first.
 
-    ambiguous: numeric columns whose commas could be decimals or thousands, with an example
-    value as written in the file (utils.types.ambiguous_commas).
+    ambiguous: numeric columns whose commas or dots could be decimals or thousands, with an example
+    value as written in the file (utils.types.ambiguous_thousands).
 
     Columns: column, type, missing (%), issues (human-readable, in the current language),
     empty (no value at all: said once for all such columns by issue_sentences).
@@ -44,7 +44,7 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
                 issues.append(text("issue.constant", value=series.dropna().iloc[0]))
             if types.get(col) is ColumnType.NUMERIC:
                 if ambiguous and col in ambiguous:
-                    issues.append(ambiguous_comma(ambiguous[col]))
+                    issues.append(comma_or_dot(ambiguous[col]))
                 issues.extend(extreme_values(series))
 
         if issues:
@@ -55,11 +55,12 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
     return report.sort_values("missing", ascending=False, ignore_index=True, kind="stable")  # ties keep file order
 
 
-def ambiguous_comma(example: str) -> str:
-    """'1,234' read as 1.234: say so, and what it would mean if the comma separates thousands."""
+def comma_or_dot(example: str) -> str:
+    """'1,234' or '1.234' read as 1.234: say so, and what it would mean if the mark separates thousands."""
+    mark = "," if "," in example else "."
     read = float(example.replace(",", "."))
-    return text("issue.ambiguous_comma", example=example, read=decimal(read, len(example.split(",")[1])),
-                thousands=example.replace(",", ""))
+    return text("issue.ambiguous_comma" if mark == "," else "issue.ambiguous_dot", example=example,
+                read=decimal(read, len(example.split(mark)[1])), thousands=example.replace(mark, ""))
 
 
 def extreme_values(series: pd.Series) -> list[str]:

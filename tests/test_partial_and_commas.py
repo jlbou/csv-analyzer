@@ -17,7 +17,7 @@ from csv_analyzer.i18n import using_language
 from csv_analyzer.utils import vl_charts
 from csv_analyzer.utils.chart_helpers import partial_periods
 from csv_analyzer.utils.quality import issue_sentences, quality_report
-from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types
+from csv_analyzer.utils.types import ColumnType, ambiguous_thousands, apply_types, infer_column_types
 from csv_analyzer.web.app import create_app
 from csv_analyzer.web.store import AnalysisStore
 
@@ -106,19 +106,45 @@ def test_commas_that_could_be_thousands_are_found_with_an_example():
                 decimal=["1,5", "2", "3", "4"], thousands=["1,234,567", "2", "3", "4"],
                 whole=["12", "13", "14", "15"], english=["1,234.50", "2.25", "3", "4"])
     types = infer_column_types(raw)
-    assert ambiguous_commas(raw, types) == {"price": "1,234", "money": "1,250"}
+    assert ambiguous_thousands(raw, types) == {"price": "1,234", "money": "1,250"}
+
+
+def test_dots_that_could_be_thousands_are_found_too():
+    raw = frame(price=["1.250", "999", "?", "2.400"], euros=["1.250 €", "30 €", "7 €", "8 €"],
+                decimal=["1.5", "2", "3", "4"], weight=["0.125", "1.250", "2.000", "3"],
+                small_comma=["0,125", "1,250", "2,000", "3"], thousands=["1.234.567", "2.000", "3", "4"],
+                both=["1.234,5", "2.000", "3", "4"], lat=["41.385", "2.173", "40.416", "39.470"])
+    types = {c: ColumnType.NUMERIC for c in raw.columns}
+    assert ambiguous_thousands(raw, types) == {"price": "1.250", "euros": "1.250"}
+
+
+def test_the_dot_warning_and_that_choosing_the_comma_answers_it(tmp_path):
+    raw = frame(price=["1.250", "999", "2.400"])
+    types = {"price": ColumnType.NUMERIC}
+    df, _ = apply_types(raw, types)
+    issue = quality_report(df, types, ambiguous_thousands(raw, types)).loc[0, "issues"]
+    assert issue == ("“1.250” was read with a decimal point (1.250); if the point separates thousands (1250), "
+                     "these values are 1,000 times larger")
+    with using_language("es"):
+        issue = quality_report(df, types, {"price": "1.250"}).loc[0, "issues"]
+    assert issue.startswith("«1.250» se ha leído con punto decimal (1,250); si el punto separa miles (1250)")
+    source = tmp_path / "p.csv"
+    source.write_text("p;price\na;1.250\nb;999\n", encoding="utf-8")
+    for options, warns in (([], True), (["--decimal", ","], False)):
+        assert main(["report", str(source), "-o", str(tmp_path / "r.html"), *options]) == 0
+        assert ("if the point separates thousands" in (tmp_path / "r.html").read_text(encoding="utf-8")) is warns
 
 
 def test_a_column_that_isnt_numeric_is_not_checked():
     raw = frame(postal_code=["08,001", "08,002"])
-    assert ambiguous_commas(raw, {"postal_code": ColumnType.CATEGORICAL}) == {}
+    assert ambiguous_thousands(raw, {"postal_code": ColumnType.CATEGORICAL}) == {}
 
 
 def test_the_check_says_how_it_was_read_and_what_else_it_could_mean():
     raw = frame(price=["1,234", "999", "2,500", "3"])
     types = {"price": ColumnType.NUMERIC}
     df, _ = apply_types(raw, types)
-    quality = quality_report(df, types, ambiguous_commas(raw, types))
+    quality = quality_report(df, types, ambiguous_thousands(raw, types))
     sentences = dict(issue_sentences(quality, 0))
     assert sentences["price"] == ("“1,234” was read with a decimal comma (1.234); if the comma separates "
                                   "thousands (1234), these values are 1,000 times larger")

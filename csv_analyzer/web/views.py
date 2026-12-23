@@ -67,7 +67,7 @@ def read_form(analysis: Analysis, t) -> dict | None:
         "decimals": [("", t("read.decimal.auto"), not analysis.options.get("decimal")),
                      (",", t("read.decimal.comma"), analysis.options.get("decimal") == ","),
                      (".", t("read.decimal.point"), analysis.options.get("decimal") == ".")],
-        "open": bool(analysis.ambiguous),  # the checks just asked about the commas: show where to answer
+        "open": bool(analysis.ambiguous),  # the checks just asked about the commas or dots: show where to answer
     }
 
 

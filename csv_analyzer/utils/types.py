@@ -192,37 +192,45 @@ def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series
     return best.astype("Float64")
 
 
-_ONE_COMMA_GROUP = re.compile(r"^[+-]?\d{1,3}(,\d{3})?$")  # 1,234 or 12: no way to tell the style
+# 1,234 or 12 (and 1.234 or 12): no way to tell the style. Not 0,125: thousands never start with 0.
+_ONE_GROUP = {mark: re.compile(rf"^[+-]?(0|[1-9]\d{{0,2}}({re.escape(mark)}\d{{3}})?)$") for mark in ",."}
 AMBIGUOUS_PROBE = 1000
 
 
-def ambiguous_commas(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict[str, str]:
-    """Numeric columns whose commas could be decimals or thousands, with an example value.
+def ambiguous_thousands(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict[str, str]:
+    """Numeric columns whose commas or dots could be decimals or thousands, with an example value.
 
     When every value is like "1,234" or "12", both readings parse all of them and to_number
-    picks the decimal comma (1.234). That is right for a Spanish export and 1,000 times off
-    for an English one; the file alone can't tell, so the quality checks say so.
+    picks the decimal comma (1.234): right for a Spanish export, 1,000 times off for an
+    English one. "1.234" is the same the other way round. The file alone can't tell, so the
+    quality checks say so. Coordinates often have three decimals and are never thousands.
     """
     found = {}
     for column, column_type in types.items():
         if column_type is not ColumnType.NUMERIC or column not in raw.columns:
             continue
+        if name_tokens(str(column)) & (LATITUDE_NAME_TOKENS | LONGITUDE_NAME_TOKENS):
+            continue
         values = with_value(raw[column])
         # A quick look first: most numeric columns are ruled out by their first values, and a
-        # column of whole numbers with no comma among them (the commonest kind) isn't read whole.
-        probe = _remove_noise(values.head(AMBIGUOUS_PROBE)).str.replace(r"%$", "", regex=True)
-        with_comma = probe[probe.str.contains(",", regex=False)]
-        if with_comma.empty or not _all_one_comma_group(probe):
-            continue
-        if len(values) > len(probe) and not _all_one_comma_group(
-                _remove_noise(values).str.replace(r"%$", "", regex=True)):
-            continue
-        found[column] = str(with_comma.iloc[0])
+        # column of whole numbers with no mark among them (the commonest kind) isn't read whole.
+        probe = _plain(values.head(AMBIGUOUS_PROBE))
+        for mark, one_group in _ONE_GROUP.items():
+            marked = probe[probe.str.contains(mark, regex=False)]
+            if marked.empty or not _all_match(probe, one_group):
+                continue
+            if len(values) > len(probe) and not _all_match(_plain(values), one_group):
+                continue
+            found[column] = str(marked.iloc[0])
     return found
 
 
-def _all_one_comma_group(text: pd.Series) -> bool:
-    return bool(text.str.match(_ONE_COMMA_GROUP).fillna(False).all())
+def _plain(text: pd.Series) -> pd.Series:
+    return _remove_noise(text).str.replace(r"%$", "", regex=True)
+
+
+def _all_match(text: pd.Series, pattern: re.Pattern) -> bool:
+    return bool(text.str.match(pattern).fillna(False).all())
 
 
 def to_datetime(series: pd.Series) -> pd.Series:

@@ -31,7 +31,7 @@ from pathlib import Path
 import pandas as pd
 
 from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, ReadOptions, load_csv
-from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types, with_value
+from csv_analyzer.utils.types import ColumnType, ambiguous_thousands, apply_types, infer_column_types, with_value
 
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)
@@ -52,7 +52,7 @@ class Analysis:
     sheet: str | None = None         # spreadsheets: the sheet analyzed...
     sheets: list[str] = field(default_factory=list)  # ...and every sheet with data
     header_row: int | None = None    # the row the table's header is on (1 = first row)
-    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_commas
+    ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_thousands
     options: dict = field(default_factory=dict)      # what the visitor chose instead of guesses (ReadOptions)
     can_reread: bool = False                         # the file is kept: it can be read again
 
@@ -180,7 +180,7 @@ class AnalysisStore:
         timings.append(("apply_types", clock() - start))
         df.to_parquet(folder / "typed.parquet", index=False)
         # once the visitor has said which decimal separator the file uses, nothing is ambiguous
-        ambiguous = {} if decimal else ambiguous_commas(raw, types)
+        ambiguous = {} if decimal else ambiguous_thousands(raw, types)
         self._set(folder, meta, status="done", failed=failed, ambiguous=ambiguous)
 
     def switch_sheet(self, analysis_id: str, sheet: str) -> str | None:
@@ -258,7 +258,7 @@ class AnalysisStore:
         raw.to_parquet(folder / "raw.parquet", index=False)
         df, failed = apply_types(raw, types)
         df.to_parquet(folder / "typed.parquet", index=False)
-        ambiguous = ambiguous_commas(raw, types)
+        ambiguous = ambiguous_thousands(raw, types)
         self._write_meta(folder, {"status": "done", "name": name, "encoding": encoding, "separator": separator,
                                   "rows": len(raw), "columns": [str(c) for c in raw.columns],
                                   "types": {c: t.value for c, t in types.items()}, "failed": failed,
@@ -337,7 +337,7 @@ class AnalysisStore:
                         failed.pop(column, None)
                         ambiguous.pop(column, None)
                         if not decimal:
-                            ambiguous.update(ambiguous_commas(raw[[column]], {column: new_type}))
+                            ambiguous.update(ambiguous_thousands(raw[[column]], {column: new_type}))
                         if column in newly_failed:
                             failed[column] = newly_failed[column]
                         current[column] = new_type

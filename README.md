@@ -76,7 +76,7 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 ## Known limitations
 
 - Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
-- `1,234` is read as 1.234 (decimal comma), not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. Columns that mix both styles can be misread.
+- `1,234` and `1.234` are both read as 1.234, not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. Columns that mix both styles can be misread.
 - Separator, encoding, header row and decimal separator are guessed. When a guess is wrong, choose them under "Doesn't look right?" on the page, or with `--sep`, `--encoding`, `--header-row` and `--decimal`.
 - Spreadsheets: formulas are read as the values last saved, a merged cell keeps its value only in its first cell, and password-protected files can't be read.
 - Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.

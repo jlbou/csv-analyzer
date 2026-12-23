@@ -226,7 +226,7 @@ def test_real_text_still_decides_the_type():
     assert infer_column_type(s("?", "-", "?")) is ColumnType.CATEGORICAL  # nothing to go by
 
 
-def test_ambiguous_commas_are_seen_among_no_value_marks():
-    from csv_analyzer.utils.types import ambiguous_commas
+def test_ambiguous_thousands_are_seen_among_no_value_marks():
+    from csv_analyzer.utils.types import ambiguous_thousands
     raw = pd.DataFrame({"price": s("1,250", "?", "999")})
-    assert ambiguous_commas(raw, {"price": ColumnType.NUMERIC}) == {"price": "1,250"}
+    assert ambiguous_thousands(raw, {"price": ColumnType.NUMERIC}) == {"price": "1,250"}

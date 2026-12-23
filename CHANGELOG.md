@@ -2,8 +2,11 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.3.1 — 2026-12-23
 
+Columns with "?" or "-" among their numbers, and a missing warning.
+
+- The data checks also warn when every value of a numeric column is like "1.234" or "12": it was read with a decimal point (1.234), but in a Spanish or German file it is usually 1234. Until now only "1,234" was pointed out. Neither is when a value like "0.125" shows that the mark is a decimal one.
 - Fixed: cells holding only "-", "?", "n/d" and the like no longer decide a column's type. A few of them among amounts made the whole column a category, so its numbers were neither charted nor cleaned, whatever `--decimal` said. They count as missing, not as values that couldn't be read.
 - Fixed: `csv-checkup clean` counted every empty cell as a value with spaces trimmed. The clean file was right; the message wasn't.
 
