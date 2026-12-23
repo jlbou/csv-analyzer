@@ -165,3 +165,13 @@ def test_the_command_line_report_warns_too(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stderr", io.StringIO())
     assert main(["report", str(source), "-o", str(tmp_path / "r.html")]) == 0
     assert "if the comma separates thousands (1100)" in (tmp_path / "r.html").read_text(encoding="utf-8")
+
+
+def test_changing_a_type_does_not_count_no_value_marks_as_lost(tmp_path):
+    raw = pd.DataFrame({"mixed": ["12", "?", "abc", "-"], "marks": ["?", "-", "?", "-"]}, dtype="string")
+    store = AnalysisStore(tmp_path)
+    created = store.create(raw, "f.csv", "utf-8", ",")
+    _, report = store.set_types(created.id, {"mixed": ColumnType.NUMERIC, "marks": ColumnType.NUMERIC})
+    mixed, marks = report
+    assert mixed.applied and (mixed.failed, mixed.filled, mixed.examples) == (1, 2, ["abc"])
+    assert not marks.applied  # it would only empty the column

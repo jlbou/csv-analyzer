@@ -193,3 +193,13 @@ def test_the_command_line_never_overwrites_the_original(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stderr", err)
     assert main(["clean", str(source), "-o", str(source)]) == 2
     assert source.read_text(encoding="utf-8") == MESSY and "replace the original" in err.getvalue()
+
+
+def test_an_amount_column_with_marks_is_cleaned_as_numbers():
+    """A "?" in five rows made the whole column text, and its amounts were left as written."""
+    from csv_analyzer.utils.types import infer_column_types
+    raw = load_csv("city;amount\nVigo;1.234,5\nLugo;980,00\nVigo;2.150\nLeón;?\n".encode()).df
+    types = infer_column_types(raw)
+    out, summary = clean_data(raw, apply_types(raw, types)[0], types)
+    assert as_csv(out) == "city,amount\nVigo,1234.5\nLugo,980\nVigo,2150\nLeón,\n"
+    assert summary.emptied == 1 and summary.kept_as_text == {}

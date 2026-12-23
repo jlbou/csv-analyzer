@@ -2,6 +2,10 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- Fixed: cells holding only "-", "?", "n/d" and the like no longer decide a column's type. A few of them among amounts made the whole column a category, so its numbers were neither charted nor cleaned, whatever `--decimal` said. They count as missing, not as values that couldn't be read.
+
 ## 0.3.0 — 2026-12-21
 
 Excel files, a clean CSV to download, and a way to correct what was guessed wrong.

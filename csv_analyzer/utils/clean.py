@@ -22,11 +22,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.utils.types import NO_VALUE, ColumnType
 
-# Whole cells that only say "no value". Kept short on purpose: "n/a" and the like are
-# already missing when the file is read, and anything longer could be a real value.
-NO_VALUE = {"-", "--", "–", "—", "?", "n.a.", "n/d", "s/d"}
 BOOLEAN_TRUE = {"true", "yes", "sí", "si", "y", "t"}
 BOOLEAN_FALSE = {"false", "no", "n", "f"}
 

@@ -205,3 +205,28 @@ def test_arrow_and_python_noise_removal_agree():
     values = ["1 234", "12 €", "　$5", "x 9", None, "€ 1.234,5", "£7", "¥ 8\t"]
     arrow = pd.Series(values, dtype="str")
     assert _remove_noise(arrow).tolist() == arrow.str.replace(_NOISE, "", regex=True).tolist()
+
+
+# ------------------------------------------------- cells that say "no value"
+
+@pytest.mark.parametrize("mark", ["?", "-", "--", "–", "—", "n/d", "N/D", "s/d", "n.a.", " ? "])
+def test_no_value_marks_do_not_change_the_type(mark):
+    assert infer_column_type(s("1.234,5", "980,00", "2.150", mark, mark)) is ColumnType.NUMERIC
+    assert infer_column_type(s("25/12/2026", "26/12/2026", mark, mark)) is ColumnType.DATETIME
+
+
+def test_no_value_marks_are_missing_not_failed():
+    df, failed = apply_types(pd.DataFrame({"amount": s("1.234,5", "?", "-", "abc")}), {"amount": ColumnType.NUMERIC})
+    assert df["amount"].isna().tolist() == [False, True, True, True]
+    assert failed == {"amount": 1}  # only "abc"
+
+
+def test_real_text_still_decides_the_type():
+    assert infer_column_type(s("12", "15", "pending", "unknown")) is ColumnType.CATEGORICAL
+    assert infer_column_type(s("?", "-", "?")) is ColumnType.CATEGORICAL  # nothing to go by
+
+
+def test_ambiguous_commas_are_seen_among_no_value_marks():
+    from csv_analyzer.utils.types import ambiguous_commas
+    raw = pd.DataFrame({"price": s("1,250", "?", "999")})
+    assert ambiguous_commas(raw, {"price": ColumnType.NUMERIC}) == {"price": "1,250"}

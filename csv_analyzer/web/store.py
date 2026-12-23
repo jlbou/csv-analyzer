@@ -31,7 +31,7 @@ from pathlib import Path
 import pandas as pd
 
 from csv_analyzer.utils.loader import MAX_FILE_BYTES, CSVLoadError, ReadOptions, load_csv
-from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types
+from csv_analyzer.utils.types import ColumnType, ambiguous_commas, apply_types, infer_column_types, with_value
 
 IDLE_TTL = 30 * 60  # seconds after the last click
 _ID = re.compile(r"^[A-Za-z0-9_-]{22}$")  # secrets.token_urlsafe(16)
@@ -70,8 +70,8 @@ class TypeChange:
     before: ColumnType
     after: ColumnType
     applied: bool       # False: no value could be read as the new type, so nothing changed
-    failed: int         # non-empty values that could not be converted (left empty)
-    filled: int         # non-empty values in the column
+    failed: int         # values that could not be converted (left empty); "-" and "?" aren't values
+    filled: int         # values in the column
     examples: list[str] = field(default_factory=list)  # a few of the values that failed
 
 
@@ -323,7 +323,9 @@ class AnalysisStore:
                 converted, newly_failed = apply_types(raw, changed, decimal)
                 for column, new_type in changed.items():
                     text = raw[column].astype("string").str.strip()
-                    filled_mask = text.notna() & (text != "")
+                    filled_mask = text.index.isin(with_value(text).index)
+                    if not filled_mask.any():  # only "-" or "?": they are all the column has to lose
+                        filled_mask = (text.notna() & (text != "")).to_numpy(dtype=bool)
                     lost_mask = filled_mask & converted[column].isna()
                     change = TypeChange(column, current[column], new_type, applied=True,
                                         failed=int(lost_mask.sum()), filled=int(filled_mask.sum()),

@@ -59,6 +59,10 @@ LATITUDE_NAME_TOKENS = {"lat", "latitude"}
 LONGITUDE_NAME_TOKENS = {"lon", "lng", "long", "longitude"}
 URL_MIN_RATIO = 0.90
 
+# Whole cells that only say "no value" (lower case). Kept short on purpose: "n/a" and the like
+# are already missing when the file is read, and anything longer could be a real value.
+NO_VALUE = {"-", "--", "–", "—", "?", "n.a.", "n/d", "s/d"}
+
 _COMMA_DECIMAL = re.compile(r"^[+-]?\d{1,3}(\.\d{3})*(,\d+)?$|^[+-]?\d+(,\d+)?$")
 _THOUSANDS_COMMA = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")  # 1,234.56 (English style)
 _NOISE = r"[€$£¥\s\u00a0]"  # currency symbols and spaces, removed before parsing
@@ -80,7 +84,7 @@ def infer_column_types(raw: pd.DataFrame, decimal: str | None = None) -> dict[st
 
 
 def infer_column_type(raw: pd.Series, name: str = "", decimal: str | None = None) -> ColumnType:
-    values = _non_empty(raw)
+    values = with_value(raw)  # a "?" among amounts says nothing about the column's type
     if values.empty:
         return ColumnType.CATEGORICAL
 
@@ -126,7 +130,8 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
     """Convert raw text columns to the chosen types (decimal: see to_number).
 
     Returns the converted DataFrame (a new one; raw is not modified) and, per
-    column, how many non-empty values could not be converted and became empty.
+    column, how many values could not be converted and became empty. Cells that only say
+    "no value" (NO_VALUE) are missing, not failed.
     """
     df = pd.DataFrame(index=raw.index)
     failed: dict[str, int] = {}
@@ -140,7 +145,7 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
         else:
             converted = text
 
-        lost = int((_non_empty_mask(text) & converted.isna()).sum())
+        lost = len(with_value(text[converted.isna()])) if converted is not text else 0
         if lost:
             failed[col] = lost
         df[col] = converted
@@ -202,7 +207,7 @@ def ambiguous_commas(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict[st
     for column, column_type in types.items():
         if column_type is not ColumnType.NUMERIC or column not in raw.columns:
             continue
-        values = _non_empty(raw[column])
+        values = with_value(raw[column])
         # A quick look first: most numeric columns are ruled out by their first values, and a
         # column of whole numbers with no comma among them (the commonest kind) isn't read whole.
         probe = _remove_noise(values.head(AMBIGUOUS_PROBE)).str.replace(r"%$", "", regex=True)
@@ -285,6 +290,12 @@ def _non_empty_mask(text: pd.Series) -> pd.Series:
 def _non_empty(series: pd.Series) -> pd.Series:
     text = _clean(series)
     return text[_non_empty_mask(text)]
+
+
+def with_value(series: pd.Series) -> pd.Series:
+    """The cells that hold a value: neither empty nor a "-" or "?" (NO_VALUE)."""
+    values = _non_empty(series)
+    return values[~values.str.lower().isin(NO_VALUE)]
 
 
 def _parse_ratio(parsed: pd.Series) -> float:
