@@ -2,7 +2,8 @@
 
 Every correction can be switched off, and none of them loses a value the file had:
 
-- types: numbers written plainly (1234.5, no thousands separator, no currency), dates as
+- types: numbers written plainly (1234.50, no thousands separator, no currency) with the
+  decimals they had ("11,10" is 11.10, not 11.1), dates as
   ISO 8601 (2026-12-21, with the time only when there is one), yes/no columns as true/false.
   A value that couldn't be converted to its column's type is kept as written, so that
   nothing disappears: the analysis counts them ("could not be read as a number").
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from csv_analyzer.utils.types import NO_VALUE, ColumnType
+from csv_analyzer.utils.types import NO_VALUE, ColumnType, plain_number_text
 
 BOOLEAN_TRUE = {"true", "yes", "sí", "si", "y", "t"}
 BOOLEAN_FALSE = {"false", "no", "n", "f"}
@@ -56,6 +57,7 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
     """
     summary = CleanSummary()
     out = pd.DataFrame(index=raw.index)
+    same_number = {}  # numeric columns with 11.10 and 11.1 alike, to compare rows
     for column in raw.columns:
         text = raw[column] if isinstance(raw[column].dtype, pd.StringDtype) else raw[column].astype("string")
         if options.blanks:
@@ -67,6 +69,8 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
         if options.types and column in typed.columns:
             text = _with_types(text, typed[column], ColumnType(types.get(column, ColumnType.CATEGORICAL)),
                                str(column), summary)
+            if options.duplicates and types.get(column) == ColumnType.NUMERIC:
+                same_number[column] = _without_trailing_zeros(text, typed[column])
         out[column] = text
 
     if options.empty_columns:
@@ -74,7 +78,7 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
         summary.empty_columns = [str(c) for c in empty]
         out = out.drop(columns=empty)
     if options.duplicates and len(out.columns):
-        repeated = out.duplicated()
+        repeated = out.assign(**{c: v for c, v in same_number.items() if c in out.columns}).duplicated()
         summary.duplicate_rows = int(repeated.sum())
         out = out[~repeated]
     return out.reset_index(drop=True), summary
@@ -84,7 +88,7 @@ def _with_types(text: pd.Series, typed: pd.Series, column_type: ColumnType, name
                 summary: CleanSummary) -> pd.Series:
     """Converted values written in one plain format; the others kept as they were."""
     if column_type is ColumnType.NUMERIC:
-        written = typed.map(_number, na_action="ignore").astype("string")
+        written = _numbers(text, typed)
     elif column_type is ColumnType.DATETIME:
         written = _dates(typed)
     elif column_type is ColumnType.CATEGORICAL and _is_boolean(text):
@@ -100,6 +104,39 @@ def _with_types(text: pd.Series, typed: pd.Series, column_type: ColumnType, name
     result = written.where(converted, text)
     summary.reformatted += int((converted & (written != text.str.strip())).fillna(False).sum())
     return result
+
+
+def _numbers(text: pd.Series, typed: pd.Series) -> pd.Series:
+    written = [None if pd.isna(value) else _as_written(original, value)
+               for original, value in zip(plain_number_text(text), typed)]
+    return pd.Series(written, index=typed.index, dtype="string")
+
+
+def _as_written(original, value) -> str:
+    """The number with the digits it had in the file: "1.234,50" -> "1234.50", "980,00" -> "980.00".
+
+    value (how the column was read) says whether the last mark is a decimal one or a
+    thousands one. Anything unusual (1e-7, more digits than a number holds) is written by _number.
+    """
+    if not isinstance(original, str):
+        return _number(value)
+    unsigned = original.lstrip("+-")
+    whole, mark, decimals = unsigned.replace(",", ".").rpartition(".")
+    whole, digits = whole.replace(".", ""), unsigned.replace(",", "").replace(".", "")
+    if not (digits.isascii() and digits.isdigit()):
+        return _number(value)
+    sign = "-" if value < 0 else ""
+    if mark and decimals and len(digits.lstrip("0")) <= 15:
+        number = f"{sign}{whole.lstrip('0') or '0'}.{decimals}"
+        if float(number) == value:
+            return number
+    number = sign + (digits.lstrip("0") or "0")
+    return number if float(number) == value else _number(value)
+
+
+def _without_trailing_zeros(text: pd.Series, typed: pd.Series) -> pd.Series:
+    short = text.str.replace(r"(\.\d*?)0+$", r"\1", regex=True).str.replace(r"\.$", "", regex=True)
+    return short.where(typed.notna().to_numpy(), text)
 
 
 def _number(value) -> str:

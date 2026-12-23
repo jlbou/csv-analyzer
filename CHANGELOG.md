@@ -6,6 +6,8 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 - The home page opens the example with one click; before, its link led to the upload page. Example openings are counted apart from people's own files.
 - The home page says what the privacy page already did: files are kept in memory for 30 minutes after the last click, not "never stored".
+- The clean CSV keeps the decimals each number had: "11,10" is written 11.10, not 11.1, and "980,00" is 980.00. Rows that differ only in that (11.1 and 11.10) still count as duplicates.
+- Fixed: whole numbers of 17 digits or more lost their last digits in the clean CSV.
 
 ## 0.3.1 — 2026-12-23
 

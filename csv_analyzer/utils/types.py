@@ -214,18 +214,19 @@ def ambiguous_thousands(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict
         values = with_value(raw[column])
         # A quick look first: most numeric columns are ruled out by their first values, and a
         # column of whole numbers with no mark among them (the commonest kind) isn't read whole.
-        probe = _plain(values.head(AMBIGUOUS_PROBE))
+        probe = plain_number_text(values.head(AMBIGUOUS_PROBE))
         for mark, one_group in _ONE_GROUP.items():
             marked = probe[probe.str.contains(mark, regex=False)]
             if marked.empty or not _all_match(probe, one_group):
                 continue
-            if len(values) > len(probe) and not _all_match(_plain(values), one_group):
+            if len(values) > len(probe) and not _all_match(plain_number_text(values), one_group):
                 continue
             found[column] = str(marked.iloc[0])
     return found
 
 
-def _plain(text: pd.Series) -> pd.Series:
+def plain_number_text(text: pd.Series) -> pd.Series:
+    """Without currency symbols, spaces or a final %."""
     return _remove_noise(text).str.replace(r"%$", "", regex=True)
 
 

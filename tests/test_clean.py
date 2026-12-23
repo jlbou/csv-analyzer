@@ -41,7 +41,7 @@ def as_csv(df):
 def test_everything_ticked():
     out, summary = cleaned()
     assert as_csv(out) == ("id,amount,when,active,city,postal_code\n"
-                           "1,1234.5,2026-12-21,true,Barcelona,08001\n"
+                           "1,1234.50,2026-12-21,true,Barcelona,08001\n"
                            "2,,2026-12-22,false,Girona,17001\n"
                            "3,abc,2026-12-23,true,Lleida,25001\n"
                            "4,12,,false,Tarragona,43001\n")
@@ -62,7 +62,7 @@ def test_each_correction_on_its_own():
     assert out["amount"].fillna("").tolist() == ["1.234,50 €", "", "abc", "1.234,50 €", "12"]
     assert list(out["city"])[0] == "Barcelona" and "empty" in out.columns and len(out) == 5
     out, _ = cleaned(CleanOptions(types=True, blanks=False, duplicates=False, empty_columns=False))
-    assert out["amount"].tolist()[:3] == ["1234.5", "-", "abc"]   # "-" isn't a number: kept without "blanks"
+    assert out["amount"].tolist()[:3] == ["1234.50", "-", "abc"]   # "-" isn't a number: kept without "blanks"
     assert list(out["city"])[0] == "  Barcelona "
 
 
@@ -71,8 +71,10 @@ def test_codes_with_leading_zeros_and_identifiers_are_never_touched():
     assert list(out["postal_code"]) == ["08001", "17001", "25001", "43001"]
 
 
-@pytest.mark.parametrize("value, written", [("1.000", "1"), ("0.30000000000000004", "0.3"), ("-2,5", "-2.5"),
-                                            ("1e-7", "0.0000001"), ("12345678901234567", "12345678901234568")])
+@pytest.mark.parametrize("value, written", [("1.000", "1.000"), ("0", "0"), ("007", "7"), ("-0,50", "-0.50"),
+                                            ("11,10", "11.10"), ("980,00 €", "980.00"), ("95,0%", "95.0"), (".5", "0.5"),
+                                            ("0.30000000000000004", "0.3"), ("-2,5", "-2.5"),
+                                            ("1e-7", "0.0000001"), ("12345678901234567", "12345678901234567")])
 def test_numbers_are_written_as_they_would_be_typed(value, written):
     out, _ = cleaned(types={"x": T.NUMERIC, "y": T.NUMERIC}, csv=f"x;y\n{value};1\n")
     assert out["x"].iloc[0] == written
@@ -201,7 +203,7 @@ def test_an_amount_column_with_marks_is_cleaned_as_numbers():
     raw = load_csv("city;amount\nVigo;1.234,5\nLugo;980,00\nVigo;2.150\nLeón;?\n".encode()).df
     types = infer_column_types(raw)
     out, summary = clean_data(raw, apply_types(raw, types)[0], types)
-    assert as_csv(out) == "city,amount\nVigo,1234.5\nLugo,980\nVigo,2150\nLeón,\n"
+    assert as_csv(out) == "city,amount\nVigo,1234.5\nLugo,980.00\nVigo,2150\nLeón,\n"
     assert summary.emptied == 1 and summary.kept_as_text == {}
 
 
@@ -210,3 +212,17 @@ def test_empty_cells_are_not_counted_as_trimmed():
     raw = load_csv(b"a,b\n1,x\n2,\n3, y\n").df
     _, summary = clean_data(raw, raw, {})
     assert summary.trimmed == 1
+
+
+def test_thousands_marks_are_not_taken_for_decimals():
+    raw = load_csv(b"a;b\n1.250;1,250\n2.150,50;3,400.10\n0,00;0\n").df
+    types = {"a": T.NUMERIC, "b": T.NUMERIC}
+    out, _ = clean_data(raw, apply_types(raw, types)[0], types)
+    assert as_csv(out) == "a,b\n1250,1250\n2150.50,3400.10\n0.00,0\n"
+
+
+def test_rows_that_differ_only_in_trailing_zeros_are_duplicates():
+    raw = load_csv(b"city,price\nVigo,11.1\nVigo,11.10\nVigo,11.12\nLugo,10\nLugo,10.00\nLugo,100\n").df
+    types = {"city": T.CATEGORICAL, "price": T.NUMERIC}
+    out, summary = clean_data(raw, apply_types(raw, types)[0], types)
+    assert out["price"].tolist() == ["11.1", "11.12", "10", "100"] and summary.duplicate_rows == 2
