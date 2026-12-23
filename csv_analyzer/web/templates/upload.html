@@ -19,8 +19,9 @@
     <noscript><button class="btn btn-dark" type="submit">{{ t("upload.submit") }}</button></noscript>
   </form>
   <p class="drop-error" id="drop-error" role="alert" {% if not error %}hidden{% endif %}>{{ error or "" }}</p>
-  <form class="inline-form" action="{{ base }}/sample" method="post">
-    <button class="link-button" type="submit">{{ t("upload.sample") }}</button>
+  <form class="sample" action="{{ base }}/sample" method="post">
+    <span>{{ t("upload.no_file") }}</span>
+    <button class="btn btn-light" type="submit">{{ t("upload.sample") }}</button>
   </form>
   {% if local %}<p class="small">{{ t("upload.privacy_local") }}</p>{% else %}<p class="small">{{ t("upload.privacy") }} <a href="/privacy">{{ t("app.privacy") }}</a></p>{% endif %}
 </section>

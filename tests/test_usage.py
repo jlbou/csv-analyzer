@@ -34,7 +34,7 @@ def test_summary_per_day():
         '{"ts": "2026-12-15T09:00:00+00:00", "event": "upload_error", "session": "c", "mb": 0.1}',
     ]
     days = summarize(lines)
-    assert days[0] == {"day": "2026-12-14", "sessions": 2, "uploads": 2, "uploads_es": 0, "failed": 0, "reports": 1, "cleans": 0,
+    assert days[0] == {"day": "2026-12-14", "sessions": 2, "uploads": 2, "uploads_es": 0, "samples": 0, "failed": 0, "reports": 1, "cleans": 0,
                        "shares": 0, "median_rows": 200, "median_mb": 2.0, "own": 0}
     assert days[1]["failed"] == 1 and days[1]["uploads"] == 0
 
@@ -63,3 +63,11 @@ def test_your_own_events_are_flagged_without_the_address(tmp_path):
     assert '"own": true' in text and "85.87" not in text
     day = summarize(text.splitlines())[0]
     assert day["uploads"] == 1 and day["sessions"] == 1 and day["own"] == 1
+
+
+def test_the_example_is_not_counted_as_an_upload(tmp_path):
+    log = tmp_path / "usage.jsonl"
+    log_event("upload", "s1", rows=500, columns=19, size_bytes=1000, path=str(log), sample=True)
+    log_event("upload", "s2", rows=10, columns=2, size_bytes=1000, path=str(log))
+    day = summarize(log.read_text(encoding="utf-8").splitlines())[0]
+    assert (day["samples"], day["uploads"], day["median_rows"], day["sessions"]) == (1, 1, 10, 2)

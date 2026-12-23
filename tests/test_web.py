@@ -543,6 +543,17 @@ def test_uploads_and_visits_are_counted_without_names(full_client):
 
 
 
+def test_the_example_is_flagged_in_the_counts(full_client):
+    import time
+    wait_done(full_client, full_client.post("/app/sample").headers["location"])
+    for _ in range(100):
+        if '"event": "upload"' in full_client.usage.read_text():
+            break
+        time.sleep(0.02)
+    upload = next(e for e in map(json.loads, full_client.usage.read_text().splitlines()) if e["event"] == "upload")
+    assert upload["sample"] is True and upload["rows"] == 500
+
+
 def test_a_bug_while_processing_ends_the_wait_with_an_error(client, monkeypatch, caplog):
     import logging
     import csv_analyzer.web.store as module

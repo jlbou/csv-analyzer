@@ -2,6 +2,11 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The home page opens the example with one click; before, its link led to the upload page. Example openings are counted apart from people's own files.
+- The home page says what the privacy page already did: files are kept in memory for 30 minutes after the last click, not "never stored".
+
 ## 0.3.1 — 2026-12-23
 
 Columns with "?" or "-" among their numbers, and a missing warning.

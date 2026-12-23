@@ -66,6 +66,12 @@ def test_home_page_has_what_search_engines_read(home):
     assert not home.find("meta", name="robots")  # indexable
 
 
+def test_the_example_opens_from_the_home_page_in_one_click(site):
+    for path, address in (("index.html", "/app/sample"), ("es/index.html", "/es/app/sample")):
+        page = Page((site / path).read_text(encoding="utf-8"))
+        assert page.find("form", action=address, method="post"), path
+
+
 def test_structured_data_describes_the_tool_and_the_faq(home):
     data = json.loads(home.json_ld[0])
     kinds = {item["@type"]: item for item in data}

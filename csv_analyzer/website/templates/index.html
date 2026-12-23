@@ -24,7 +24,11 @@
         <noscript><button class="btn btn-dark" type="submit">{{ c.ANALYZE }}</button></noscript>
       </form>
       <p class="drop-error" id="drop-error" role="alert" hidden></p>
-      <p class="small">{{ c.FREE }} <a href="{{ c.APP }}">{{ c.TRY_SAMPLE }}</a>.</p>
+      <form class="sample" action="{{ c.APP }}sample" method="post">
+        <span>{{ c.NO_FILE }}</span>
+        <button class="btn btn-light" type="submit">{{ c.TRY_SAMPLE }}</button>
+      </form>
+      <p class="small">{{ c.FREE }}</p>
     </div>
 
     <div class="hero-art" aria-hidden="true">

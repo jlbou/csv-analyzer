@@ -200,7 +200,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             # Your own visits (deploy/visits.py --add-me): only a flag in the usage log, never the address.
             return is_own(client_of(request))
 
-        def run(analysis_id, size, mine=False, step="process", new_upload=True):
+        def run(analysis_id, size, mine=False, step="process", new_upload=True, sample=False):
             """new_upload: False for another sheet or another reading of a file already counted."""
             try:
                 timings = []
@@ -219,13 +219,13 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
                 done = store.progress(analysis_id)
                 if done is not None and done.status == "done":
                     log_event("upload", session_of(analysis_id), rows=done.rows, columns=len(done.columns), size_bytes=size,
-                              lang=lang, own=mine)
+                              lang=lang, own=mine, sample=sample)
                 elif done is not None:
                     log_event("upload_error", session_of(analysis_id), size_bytes=size, lang=lang, own=mine)
             finally:
                 slots.release()
 
-        def start(request, content, name):
+        def start(request, content, name, sample=False):
             """Keep the file, process it in the background and go to its page straight away."""
             if not limiter.allow(client_of(request)):
                 return upload_page(request, t("error.rate"), status=429)
@@ -236,7 +236,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
             except BaseException:
                 slots.release()
                 raise
-            workers.submit(run, analysis_id, len(content), own(request))
+            workers.submit(run, analysis_id, len(content), own(request), sample=sample)
             location = f"{base}/a/{analysis_id}"
             if wants_json(request):
                 return JSONResponse({"location": location})
@@ -383,7 +383,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
         @app.post(f"{base}/sample")
         def sample(request: Request):
-            return start(request, SAMPLE.read_bytes(), SAMPLE.name)
+            return start(request, SAMPLE.read_bytes(), SAMPLE.name, sample=True)
 
         def body(request, analysis_id):
             """What the analysis page shows now: finished, still working, or failed."""

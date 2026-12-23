@@ -23,11 +23,12 @@ TEXTS = {
         "upload.hint": ".csv, .xlsx, .xls, .ods, .tsv, .txt or .csv.gz, up to {mb} MB",
         "upload.choose": "Choose a file",
         "upload.submit": "Analyze",
-        "upload.sample": "No file to hand? Open the sample data",
+        "upload.no_file": "No file to hand?",
+        "upload.sample": "Open an example",
         "upload.privacy_local": "Running on this computer: your file never leaves it. The analysis is "
                                 "deleted 30 minutes after your last click, or when you stop the analyzer.",
-        "upload.privacy": "Your file is analyzed in memory and never written to disk. The analysis is "
-                          "deleted 30 minutes after your last click.",
+        "upload.privacy": "Your file is analyzed in memory and never written to disk. The file and its "
+                          "analysis are deleted 30 minutes after your last click.",
         "upload.reading": "Reading {name}…",
         "error.too_big": "That file is larger than {mb} MB. Compress it with gzip (.csv.gz) and try again.",
         "error.type": "Only .csv, .xlsx, .xls, .ods, .tsv, .txt and .csv.gz files can be analyzed.",
@@ -308,9 +309,10 @@ TEXTS = {
         "upload.hint": ".csv, .xlsx, .xls, .ods, .tsv, .txt o .csv.gz, hasta {mb} MB",
         "upload.choose": "Elige un archivo",
         "upload.submit": "Analizar",
-        "upload.sample": "¿No tienes ningún archivo a mano? Abre los datos de ejemplo",
+        "upload.no_file": "¿No tienes ningún archivo a mano?",
+        "upload.sample": "Abre un ejemplo",
         "upload.privacy_local": "Se ejecuta en este ordenador: tu archivo no sale de él. El análisis se borra 30 minutos después de tu último clic o cuando cierras el analizador.",
-        "upload.privacy": "Tu archivo se analiza en memoria y nunca se guarda en disco. El análisis se borra 30 minutos después de tu último clic.",
+        "upload.privacy": "Tu archivo se analiza en memoria y nunca se guarda en disco. El archivo y su análisis se borran 30 minutos después de tu último clic.",
         "upload.reading": "Leyendo {name}…",
         "error.too_big": "El archivo ocupa más de {mb} MB. Comprímelo con gzip (.csv.gz) y vuelve a intentarlo.",
         "error.type": "Solo se pueden analizar archivos .csv, .xlsx, .xls, .ods, .tsv, .txt y .csv.gz.",

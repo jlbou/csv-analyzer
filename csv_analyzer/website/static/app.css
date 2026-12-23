@@ -10,8 +10,6 @@
 .crumb-sep { color: #55645C; }
 .crumb-file { font-weight: 600; overflow-wrap: anywhere; }
 .crumb-meta { font-size: 14px; color: #55645C; }
-.btn-light { background: #FFFFFF; color: #14201A; border: 1px solid #C9D6CF; font-weight: 600; }
-.btn-light:hover { background: #F1F4F1; color: #14201A; }
 
 .inline-form { margin: 16px 0 0; }
 .link-button { background: none; border: 0; padding: 12px 0; min-height: 44px; font: inherit; color: #0B6B52;
