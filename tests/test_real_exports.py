@@ -37,6 +37,39 @@ def test_decimal_commas_are_not_the_separator_of_a_short_statement(rows):
     assert loaded.separator == ";" and list(loaded.df.columns) == ["Fecha", "Concepto", "Importe"]
 
 
+def test_repeated_headers_are_left_out_and_counted():
+    loaded = load_csv(b"id,name,total,total\n1,Ana,10.5,1\nid,name,total,total\n2,Pau,3,2\n id,name,total,total\n3,Eva,4,3\n")
+    assert loaded.repeated_headers == 2 and loaded.df["id"].tolist() == ["1", "2", "3"]
+    assert infer_column_types(loaded.df)["total"] is T.NUMERIC
+
+
+@pytest.mark.parametrize("csv, rows", [
+    ("name\nAna\nname\nPau\n", 3),                  # one column: it could be a value
+    ("id,name\n1,name\nid,Ana\n2,Pau\n", 3),         # only part of the header
+    ("a,b\n1,2\n,\n3,4\n", 3),                       # an empty line of separators
+])
+def test_what_does_not_repeat_the_header_stays(csv, rows):
+    loaded = load_csv(csv.encode())
+    assert loaded.repeated_headers == 0 and len(loaded.df) == rows
+
+
+def test_a_file_that_only_repeats_its_header_has_no_rows():
+    with pytest.raises(CSVLoadError):
+        load_csv(b"a,b\na,b\na,b\n")
+
+
+def test_the_page_says_how_many_headers_were_left_out(tmp_path):
+    from csv_analyzer.web.app import create_app
+    from csv_analyzer.web.store import AnalysisStore
+    from fastapi.testclient import TestClient
+    store = AnalysisStore(tmp_path)
+    analysis = store.add_upload(b"id,n\n1,2\nid,n\n2,3\nid,n\n3,4\n", "x.csv")
+    store.process(analysis)
+    with TestClient(create_app(store)) as client:
+        assert "Se han quitado 2 líneas que repetían la cabecera." in client.get(f"/es/app/a/{analysis}").text
+        assert "2 lines that repeated the header were left out." in client.get(f"/app/a/{analysis}").text
+
+
 def test_a_title_that_excel_pads_with_separators_is_not_the_header():
     loaded = load_csv(b"Ventas 2026;;;\n;;;\nid;ciudad;importe;2025\n1;Vigo;3,5;1\n2;Lugo;4;2\n")
     assert loaded.header_row == 3 and list(loaded.df.columns) == ["id", "ciudad", "importe", "2025"]

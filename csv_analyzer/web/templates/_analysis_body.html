@@ -73,7 +73,7 @@
   {% else %}
     <div class="source-line">
     {% if analysis.sheet %}
-      <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}</p>
+      <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}{% if analysis.repeated_headers == 1 %} {{ t("analysis.repeated_one") }}{% elif analysis.repeated_headers %} {{ t("analysis.repeated", count=analysis.repeated_headers) }}{% endif %}</p>
       {% if analysis.sheets|length > 1 %}
       <form class="sheet-form" method="post" action="{{ base }}/a/{{ id }}/sheet">
         <label for="sheet">{{ t("analysis.sheet") }}</label>
@@ -84,7 +84,7 @@
       </form>
       {% endif %}
     {% else %}
-    <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}{% if analysis.header_row and analysis.header_row > 1 %} {{ t("analysis.detected_header", row=analysis.header_row) }}{% endif %}</p>
+    <p class="detected">{{ t("analysis.detected", separator=separator, encoding=analysis.encoding) }}{% if analysis.header_row and analysis.header_row > 1 %} {{ t("analysis.detected_header", row=analysis.header_row) }}{% endif %}{% if analysis.repeated_headers == 1 %} {{ t("analysis.repeated_one") }}{% elif analysis.repeated_headers %} {{ t("analysis.repeated", count=analysis.repeated_headers) }}{% endif %}</p>
     {% endif %}
     {% if read_form %}
     <details class="read-again"{% if read_form.open %} open{% endif %}>

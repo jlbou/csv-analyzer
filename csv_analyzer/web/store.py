@@ -55,12 +55,14 @@ class Analysis:
     ambiguous: dict[str, str] = field(default_factory=dict)  # utils.types.ambiguous_thousands
     options: dict = field(default_factory=dict)      # what the visitor chose instead of guesses (ReadOptions)
     can_reread: bool = False                         # the file is kept: it can be read again
+    repeated_headers: int = 0                        # lines left out: they only repeated the header
 
     @classmethod
     def from_meta(cls, analysis_id: str, meta: dict, types, failed, df) -> "Analysis":
         return cls(analysis_id, meta["name"], meta.get("encoding"), meta.get("separator"), types, failed, df,
                    meta.get("sheet"), meta.get("sheets", []), meta.get("header_row"), meta.get("ambiguous", {}),
-                   meta.get("options", {}), meta.get("source_kept", False))
+                   meta.get("options", {}), meta.get("source_kept", False),
+                   meta.get("repeated_headers", 0))
 
 
 @dataclass
@@ -134,11 +136,14 @@ class AnalysisStore:
             timings.append(("read_csv", clock() - start))
             raw = loaded.df
             raw.to_parquet(folder / "raw.parquet", index=False)
-            source = {"encoding": loaded.encoding, "separator": loaded.separator, "header_row": loaded.header_row}
+            source = {"encoding": loaded.encoding, "separator": loaded.separator, "header_row": loaded.header_row,
+                      "repeated_headers": loaded.repeated_headers}
             if loaded.is_spreadsheet:
                 self._save_sheets(folder, loaded.sheets)
                 source = {"sheet": loaded.sheet, "sheets": list(loaded.sheets), "header_row": loaded.header_row,
-                          "header_rows": {name: s.header_row for name, s in loaded.sheets.items()}}
+                          "header_rows": {name: s.header_row for name, s in loaded.sheets.items()},
+                          "repeated_headers": loaded.repeated_headers,
+                          "sheets_repeated": {name: s.repeated_headers for name, s in loaded.sheets.items()}}
             self._set(folder, meta, status="types", rows=len(raw), columns=[str(c) for c in raw.columns],
                       source_kept=True, **source)
             self._type(folder, meta, raw, timings)
@@ -211,6 +216,8 @@ class AnalysisStore:
             self._write_meta(new, {"status": "types", "name": meta["name"], "sheet": sheet, "sheets": sheets,
                                    "header_rows": meta.get("header_rows", {}),
                                    "header_row": meta.get("header_rows", {}).get(sheet),
+                                   "sheets_repeated": meta.get("sheets_repeated", {}),
+                                   "repeated_headers": meta.get("sheets_repeated", {}).get(sheet, 0),
                                    "rows": len(raw), "columns": [str(c) for c in raw.columns],
                                    "options": options, "source_kept": kept})
         except BaseException:

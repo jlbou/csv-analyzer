@@ -2,6 +2,10 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- Lines that repeat the header among the data (exports pasted one below another) are left out, and the page and the commands say how many. One of them was enough to read a whole column of amounts as text.
+
 ## 0.4.0 — 2026-12-24
 
 Files as banks, shops and accounting programs export them.

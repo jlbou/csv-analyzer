@@ -101,6 +101,7 @@ class LoadedCSV:
     sheet: str | None = None
     header_row: int | None = None
     sheets: dict[str, "Sheet"] = field(default_factory=dict, repr=False)
+    repeated_headers: int = 0  # lines left out because they only repeat the header
 
     @property
     def is_spreadsheet(self) -> bool:
@@ -111,6 +112,7 @@ class LoadedCSV:
 class Sheet:
     df: pd.DataFrame = field(repr=False)
     header_row: int
+    repeated_headers: int = 0
 
 
 def file_stem(name: str) -> str:
@@ -176,10 +178,11 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
     except UnicodeError as e:  # only an encoding the person chose can fail like this
         raise CSVLoadError(text("load.wrong_encoding", encoding=encoding)) from e
 
+    df, repeated = _without_repeated_headers(df)
     if df.empty:
         raise CSVLoadError(text("load.no_rows"))
 
-    return LoadedCSV(df=df, encoding=encoding, separator=separator, header_row=skip + 1)
+    return LoadedCSV(df=df, encoding=encoding, separator=separator, header_row=skip + 1, repeated_headers=repeated)
 
 
 # --------------------------------------------------------------------------- spreadsheets
@@ -227,7 +230,8 @@ def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | N
         if chosen is None:
             raise CSVLoadError(text("load.no_rows_below", row=header_row))
         sheets[sheet] = chosen
-    return LoadedCSV(df=chosen.df, sheet=sheet, header_row=chosen.header_row, sheets=sheets)
+    return LoadedCSV(df=chosen.df, sheet=sheet, header_row=chosen.header_row, sheets=sheets,
+                     repeated_headers=chosen.repeated_headers)
 
 
 def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: int | None = None) -> Sheet | None:
@@ -256,7 +260,8 @@ def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: in
     names = _column_names([names[j] for j in keep])
     # Text, with None for empty cells: the same as a CSV read with dtype=str.
     df = pd.DataFrame([[row[j] or None for j in keep] for row in body], columns=names, dtype=object)
-    return Sheet(df=df, header_row=first_row + header)
+    df, repeated = _without_repeated_headers(df)
+    return None if df.empty else Sheet(df=df, header_row=first_row + header, repeated_headers=repeated)
 
 
 def _header_index(cells: list[list[str]]) -> int:
@@ -305,6 +310,32 @@ def _cell_text(value) -> str:
 
 
 # --------------------------------------------------------------------------- helpers
+
+def _without_repeated_headers(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Exports pasted one below another (or printed by pages) repeat the header among the data,
+    and one such line is enough to turn a column of amounts into text. Returns how many were left out.
+
+    Only lines that repeat every name; with a single column, a value could be the same word.
+    """
+    if df.shape[1] < 2:
+        return df, 0
+    names = [str(c) for c in df.columns]
+    repeated = pd.Series(True, index=df.index)
+    for position, name in enumerate(names):
+        base = re.sub(r"\.\d+$", "", name)  # pandas calls a second "total" column "total.1"
+        values = df.iloc[:, position][repeated]
+        if re.fullmatch(r"Unnamed: \d+", name):
+            same = values.isna()
+        else:
+            values = values.astype("string").str.strip()
+            same = (values == name.strip()) | ((values == base.strip()) & (base in names))
+        repeated[repeated] = same.fillna(False).astype(bool).to_numpy()
+        if not repeated.any():
+            return df, 0
+    if len(names) == sum(name.startswith("Unnamed: ") for name in names):
+        return df, 0
+    return df[~repeated].reset_index(drop=True), int(repeated.sum())
+
 
 def _read_bytes(source) -> bytes:
     if isinstance(source, bytes):
