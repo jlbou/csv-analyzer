@@ -7,6 +7,10 @@ All notable changes to this project. Versions follow [semantic versioning](https
 - The home page opens the example with one click; before, its link led to the upload page. Example openings are counted apart from people's own files.
 - The home page says what the privacy page already did: files are kept in memory for 30 minutes after the last click, not "never stored".
 - The clean CSV keeps the decimals each number had: "11,10" is written 11.10, not 11.1, and "980,00" is 980.00. Rows that differ only in that (11.1 and 11.10) still count as duplicates.
+- CSV files with lines above the header (bank statements, accounting exports: account, period...) are read from the header on. They used to be refused.
+- Numbers written "49,90 EUR", "(100,00)", "300,00-" or with a typographic minus are read as numbers. A column that mixes currencies stays as text: adding euros and dollars up means nothing.
+- Dates with the month written out, in English, Spanish or Catalan ("3 ene 2026", "Dec 28, 2026"), are read as dates.
+- A line with more values than the rest is reported with its number and the likely cause.
 - Fixed: whole numbers of 17 digits or more lost their last digits in the clean CSV.
 
 ## 0.3.1 — 2026-12-23

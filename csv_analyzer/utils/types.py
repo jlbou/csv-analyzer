@@ -71,6 +71,23 @@ _NOISE = r"[€$£¥\s\u00a0]"  # currency symbols and spaces, removed before pa
 _UNICODE_SPACES = (0x9, 0xA, 0xB, 0xC, 0xD, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x85, 0xA0, 0x1680,
                    *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
 _NOISE_RE2 = "[€$£¥" + "".join(f"\\x{{{c:x}}}" for c in _UNICODE_SPACES) + "]"
+# Written after or before the amount instead of a symbol: "49,90 EUR", "USD 20".
+_CURRENCY_CODES = "EUR|USD|GBP|JPY|CHF|CAD|AUD|MXN|ARS|CLP|COP|PEN|BRL|EUROS?"
+# One pattern per currency. "$" with a code beside it is that code's ("$100 MXN").
+_CODE = "(?:^|[^A-Za-z])(?i:{})(?:[^A-Za-z]|$)"
+_CURRENCIES = ["€|" + _CODE.format("EUR|EUROS?"), r"^[^A-Za-z]*\$[^A-Za-z]*$|" + _CODE.format("USD"),
+               "£|" + _CODE.format("GBP"), "¥|" + _CODE.format("JPY"),
+               *(_CODE.format(code) for code in ("CHF", "CAD", "AUD", "MXN", "ARS", "CLP", "COP", "PEN", "BRL"))]
+
+_MONTH_NAMES = {name: month for month, names in enumerate((
+    "ene enero jan january gen gener", "feb febrero february febrer", "mar marzo march març",
+    "abr abril apr april", "may mayo maig", "jun junio june juny", "jul julio july juliol",
+    "ago agosto aug august agost", "sep sept septiembre setiembre september set setembre",
+    "oct octubre october", "nov noviembre november novembre",
+    "dic diciembre dec december des desembre"), start=1) for name in names.split()}
+_YEAR_AND_TIME = r"(\d{4}|\d{2})(?:,?\s+(\d{1,2}:\d{2}(?::\d{2})?))?"
+_DAY_FIRST = re.compile(rf"(\d{{1,2}})(?:\s+de\s+|\s+d'|[\s/-]+)([^\W\d]+)\.?(?:\s+del?\s+|[\s/,-]+){_YEAR_AND_TIME}")
+_MONTH_FIRST = re.compile(rf"([^\W\d]+)\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+{_YEAR_AND_TIME}")
 _BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n", "t", "f"}
 
 
@@ -105,6 +122,8 @@ def infer_column_type(raw: pd.Series, name: str = "", decimal: str | None = None
             return ColumnType.IDENTIFIER if looks_unique or distinct > ID_MAX_GROUPS else ColumnType.CATEGORICAL
         if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values):
             return ColumnType.CATEGORICAL
+        if _mixes_currencies(values):
+            return ColumnType.CATEGORICAL  # euros and dollars can't be added up
         if distinct == 1:
             return ColumnType.CATEGORICAL  # a constant has no mean worth showing
         return ColumnType.NUMERIC
@@ -155,9 +174,10 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
 def to_number(series: pd.Series, decimal: str | None = None) -> pd.Series:
     """Parse numbers written in any of these styles:
 
-        1234.5   1234,5   1.234,5   1,234.5   $274.00   12 €   95%
+        1234.5   1234,5   1.234,5   1,234.5   $274.00   12 €   12 EUR   95%
 
-    Currency symbols, spaces and a trailing % are removed first ("95%" -> 95).
+    Currencies, spaces and a trailing % are removed first ("95%" -> 95), and the ways
+    accounting writes a negative become a minus sign: (100,00), 100,00-.
     The style is then decided for the whole column, not per value, so a
     column never mixes interpretations: every style is tried and the one that
     reads more values wins. On a tie the order is dot, then decimal comma
@@ -170,7 +190,7 @@ def to_number(series: pd.Series, decimal: str | None = None) -> pd.Series:
 
 
 def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series:
-    text = _remove_noise(text).str.replace(r"%$", "", regex=True)
+    text = plain_number_text(text)
 
     dot_style = pd.to_numeric(text, errors="coerce")
 
@@ -226,8 +246,31 @@ def ambiguous_thousands(raw: pd.DataFrame, types: dict[str, ColumnType]) -> dict
 
 
 def plain_number_text(text: pd.Series) -> pd.Series:
-    """Without currency symbols, spaces or a final %."""
-    return _remove_noise(text).str.replace(r"%$", "", regex=True)
+    """Without currency, spaces or a final %, and with any minus sign in front."""
+    text = _remove_noise(text)
+    # Few columns need more than that: only the values with something else are looked at.
+    unusual = text.str.contains(r"[A-Za-z()−–]|-$", regex=True).fillna(False).astype(bool)
+    if unusual.any():
+        odd = text[unusual]
+        for pattern, replacement in _NUMBER_REWRITES:
+            odd = odd.str.replace(pattern, replacement, regex=True)
+        text = text.copy()
+        text[unusual] = odd
+    return text.str.replace(r"%$", "", regex=True)
+
+
+_NUMBER_REWRITES = [(re.compile(pattern, re.IGNORECASE), replacement) for pattern, replacement in (
+    (rf"^([-+(−–]?)(?:{_CURRENCY_CODES})(?=[-+(−–]?\d)", r"\1"),
+    (rf"(?<=\d)([)-]?)(?:{_CURRENCY_CODES})(\)?)$", r"\1\2"),
+    (r"^[−–](?=\d)", "-"),
+    (r"^\((\d[\d.,]*%?)\)$", r"-\1"),
+    (r"^(\d[\d.,]*)-$", r"-\1"),
+)]
+
+
+def _mixes_currencies(values: pd.Series) -> bool:
+    marked = values[values.str.contains("[€$£¥A-Za-z]", regex=True)]
+    return len(marked) > 1 and sum(bool(marked.str.contains(p, regex=True).any()) for p in _CURRENCIES) > 1
 
 
 def _all_match(text: pd.Series, pattern: re.Pattern) -> bool:
@@ -235,11 +278,13 @@ def _all_match(text: pd.Series, pattern: re.Pattern) -> bool:
 
 
 def to_datetime(series: pd.Series) -> pd.Series:
-    """Parse dates with the single format (from DATE_FORMATS) that fits the most values."""
+    """Parse dates with the single format (from DATE_FORMATS) that fits the most values.
+    Months can be written out, in English, Spanish or Catalan: "3 ene 2026", "Dec 28, 2026"."""
     return _datetime_from_clean(_clean(series))
 
 
 def _datetime_from_clean(text: pd.Series) -> pd.Series:
+    text = _months_as_numbers(text)
     # Formats that read nothing in a random sample can't win on the whole column
     # (in practice): only the others are tried on every value.
     formats = DATE_FORMATS
@@ -254,6 +299,31 @@ def _datetime_from_clean(text: pd.Series) -> pd.Series:
         if parsed.notna().sum() > best.notna().sum():
             best = parsed
     return best
+
+
+def _months_as_numbers(text: pd.Series) -> pd.Series:
+    """"3 ene 2026" -> "2026-01-03"; anything else as it was."""
+    named = text.str.contains("[A-Za-z]{3}", regex=True).fillna(False).astype(bool)
+    if not named.any():
+        return text
+    text = text.copy()
+    text[named] = text[named].map({value: _month_as_number(value) for value in text[named].unique()}).astype("string")
+    return text
+
+
+def _month_as_number(value: str) -> str:
+    if match := _DAY_FIRST.fullmatch(value):
+        day, name, year, time = match.groups()
+    elif match := _MONTH_FIRST.fullmatch(value):
+        name, day, year, time = match.groups()
+    else:
+        return value
+    month = _MONTH_NAMES.get(name.lower())
+    if month is None:
+        return value
+    if len(year) == 2:  # as %y does
+        year = ("20" if int(year) < 69 else "19") + year
+    return f"{year}-{month:02d}-{int(day):02d}" + (f" {time.zfill(8 if time.count(':') == 2 else 5)}" if time else "")
 
 
 # -------------------------------------------------------------- coordinates

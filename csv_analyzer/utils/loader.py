@@ -6,8 +6,9 @@ code...) is the job of utils.types, so that nothing is lost at read time
 (e.g. the leading zero of postal code 08001). Spreadsheet cells, which arrive as
 numbers, dates or booleans, are written as the text a person would see.
 
-A spreadsheet often has a title, notes or empty rows above the table: the header is
-the first row that is as wide as the table (see _header_index). Every sheet that has
+A file often has a title, notes or empty rows above the table: the header is the first
+row that is as wide as the table (_header_index; _csv_layout for a CSV, such as a bank
+statement). Every sheet that has
 data is read, so the analyzer can switch sheets without keeping the file itself.
 
 No user interface here: the same logic serves the analyzer and the tests.
@@ -17,8 +18,11 @@ import datetime as dt
 import gzip
 import io
 import math
+import re
 import zipfile
+from collections import Counter
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 
 import pandas as pd
@@ -153,6 +157,9 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
     else:
         sample = raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore")
         separator = _detect_separator("\n".join(sample.splitlines()[skip:]))
+    if options.header_row is None:
+        sample = raw[:SNIFF_SAMPLE_CHARS].decode(encoding, errors="ignore")
+        separator, skip = _csv_layout(sample, separator, fixed=bool(options.separator))
 
     try:
         # From the bytes, not from a decoded copy: pandas decodes while it parses,
@@ -161,6 +168,10 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
     except pd.errors.EmptyDataError as e:
         raise CSVLoadError(text("load.no_columns")) from e
     except pd.errors.ParserError as e:
+        uneven = re.search(r"Expected (\d+) fields in line (\d+), saw (\d+)", str(e))
+        if uneven:
+            expected, line, found = uneven.groups()
+            raise CSVLoadError(text("load.uneven", expected=expected, line=line, found=found)) from e
         raise CSVLoadError(text("load.invalid", reason=e)) from e
     except UnicodeError as e:  # only an encoding the person chose can fail like this
         raise CSVLoadError(text("load.wrong_encoding", encoding=encoding)) from e
@@ -316,6 +327,65 @@ def _detect_encoding(raw: bytes) -> str:
         except UnicodeDecodeError:
             continue
     raise CSVLoadError(text("load.encoding"))  # unreachable with latin-1, kept as a guard
+
+
+def _csv_layout(sample: str, separator: str, fixed: bool) -> tuple[str, int]:
+    """(separator, lines above the header). Bank statements and many exports start with a few
+    lines about the file (account, period...), which also mislead the separator's detection.
+
+    Nothing changes unless the first line is clearly not the header (much narrower than the
+    table) and a later one clearly is: as wide as the table and without numbers or dates.
+    """
+    rows = _sample_rows(sample, separator)
+    width, _ = _table_width(rows)
+    if width < 3 or not rows or not _is_above_table(rows[0][1], width):
+        return separator, 0
+    if not fixed:
+        # The right separator is the one that splits most lines into the same number of values.
+        best = max(SEPARATORS, key=lambda s: _table_width(_sample_rows(sample, s))[::-1])
+        rows = _sample_rows(sample, best)
+        width, _ = _table_width(rows)
+        if width < 3 or not _is_above_table(rows[0][1], width):
+            return separator, 0
+    else:
+        best = separator
+    for line, row in rows[:HEADER_SEARCH_ROWS]:
+        if len(row) >= width and sum(1 for v in row if v) >= math.ceil(0.6 * width):
+            return (separator, 0) if any(_LIKE_DATA.match(v) for v in row) else (best, line)
+    return separator, 0
+
+
+# A number, an amount, a date or a time; a year alone can name a column.
+_LIKE_DATA = re.compile(r"^(?!(19|20)\d\d$)[-+(]?[€$£]?\s?\d[\d.,:/\s-]*[€$£%)]?$")
+
+
+def _is_above_table(row: list[str], width: int) -> bool:
+    """A title or note: fewer values than the table, or (Excel pads them) only the first one."""
+    if len(row) < width:
+        return sum(1 for v in row if v) < math.ceil(0.6 * width)
+    return bool(row[0]) and not any(row[1:])
+
+
+def _sample_rows(sample: str, separator: str) -> list[tuple[int, list[str]]]:
+    """The first lines that hold something: (lines before it in the file, its values)."""
+    reader, rows, before = csv.reader(io.StringIO(sample, newline=""), delimiter=separator), [], 0
+    try:
+        for row in islice(reader, HEADER_SEARCH_ROWS * 4):
+            row = [v.strip() for v in row]
+            if any(row):
+                rows.append((before, row))
+            before = reader.line_num
+    except csv.Error:
+        pass  # what was read so far is enough
+    return rows
+
+
+def _table_width(rows: list[tuple[int, list[str]]]) -> tuple[int, int]:
+    """The commonest number of values per line (at least 2), and how many lines have it."""
+    widths = Counter(len(row) for _, row in rows if len(row) > 1)
+    if not widths:
+        return 1, 0
+    return max(widths.items(), key=lambda item: (item[1], item[0]))
 
 
 def _detect_separator(text: str) -> str:
