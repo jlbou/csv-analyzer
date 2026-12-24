@@ -2,6 +2,9 @@
 
 Works on already-typed data (see utils.types).
 """
+import re
+import unicodedata
+
 import pandas as pd
 
 from csv_analyzer.i18n import decimal, integer, number, percent, text
@@ -14,11 +17,17 @@ MOSTLY_EMPTY_RATIO = 0.5
 # values per column, which buries the few that are really suspicious.
 EXTREME_FACTOR = 3.0
 MIN_ROWS_FOR_EXTREMES = 100  # percentiles of a handful of values mean nothing
+TOTAL_LABEL = re.compile(r"(sub|gran |grand )?total(es|s)?( general)?\s*:?", re.IGNORECASE)
+MIN_VALUES_FOR_SUM = 4       # with fewer, a last value that is the sum of the rest can be chance
+FEW_CATEGORIES = 50          # a column with more different values than this...
+MAX_CATEGORY_RATIO = 0.1     # ...is made of categories if they are at most a tenth of its rows
+MAX_VARIANT_GROUPS = 3       # how many values written in several ways are named
 
 
 def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
                    ambiguous: dict[str, str] | None = None) -> pd.DataFrame:
-    """One row per column worth reviewing (missing values, empty, constant, outliers), most missing first.
+    """One row per column worth reviewing (missing values, empty, constant, outliers,
+    a total among the data, one value written in several ways): a total first, then most missing first.
 
     ambiguous: numeric columns whose commas or dots could be decimals or thousands, with an example
     value as written in the file (utils.types.ambiguous_thousands).
@@ -27,10 +36,13 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
     empty (no value at all: said once for all such columns by issue_sentences).
     """
     rows = []
+    total = total_row(df, types)
     for col in df.columns:
         series = df[col]
         missing = series.isna().mean()
         issues = []
+        if total and total[0] == col:
+            issues.append(total[1])
 
         if missing == 1:
             issues.append(text("issue.empty"))
@@ -46,13 +58,90 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
                 if ambiguous and col in ambiguous:
                     issues.append(comma_or_dot(ambiguous[col]))
                 issues.extend(extreme_values(series))
+            elif types.get(col) is ColumnType.CATEGORICAL:
+                issues.extend(written_in_several_ways(series))
 
         if issues:
             rows.append({"column": col, "type": types[col].value,
-                         "missing": round(missing * 100, 1), "issues": "; ".join(issues), "empty": missing == 1})
+                         "missing": round(missing * 100, 1), "issues": "; ".join(issues), "empty": missing == 1,
+                         "total": bool(total) and total[0] == col})
 
-    report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues", "empty"])
-    return report.sort_values("missing", ascending=False, ignore_index=True, kind="stable")  # ties keep file order
+    report = pd.DataFrame(rows, columns=["column", "type", "missing", "issues", "empty", "total"])
+    report = report.sort_values(["total", "missing"], ascending=False, ignore_index=True, kind="stable")  # ties keep file order
+    return report.drop(columns="total")
+
+
+def total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str, str] | None:
+    """(column, what to say) when a row is the total of the others, as accounting exports end:
+    left in, every sum counts everything twice.
+
+    Known by its label ("TOTAL", in the last row or beside a value that is the sum of the rest)
+    or, when the label was in a column of numbers and got lost, by a last row with gaps whose
+    value is that sum.
+    """
+    numeric = [c for c in df.columns if types.get(c) is ColumnType.NUMERIC]
+    if len(df) < 3 or not numeric:
+        return None
+    last = len(df) - 1
+    for col in df.columns:
+        if types.get(col) in (ColumnType.NUMERIC, ColumnType.DATETIME):
+            continue
+        labels = df[col].astype("string")
+        found = labels.str.contains("total", case=False, regex=False).fillna(False).to_numpy().nonzero()[0]
+        found = [i for i in found[:100] if TOTAL_LABEL.fullmatch(labels.iloc[i].strip())]
+        if len(found) != 1:  # none, or an ordinary category that many rows have
+            continue
+        with_value = [c for c in numeric if pd.notna(df[c].iloc[found[0]])]
+        if with_value and (found[0] == last or any(_is_sum_of_the_rest(df[c], found[0]) for c in with_value)):
+            return col, text("issue.total_row", label=labels.iloc[found[0]].strip())
+    if df.iloc[last].isna().any():
+        for col in numeric:
+            if _is_sum_of_the_rest(df[col], last):
+                return col, text("issue.total_last")
+    return None
+
+
+def _is_sum_of_the_rest(series: pd.Series, position: int) -> bool:
+    values = series.astype("Float64")
+    value = values.iloc[position]
+    if pd.isna(value) or value == 0 or values.notna().sum() <= MIN_VALUES_FOR_SUM:
+        return False
+    rest = float(values.sum()) - float(value)
+    return abs(rest - float(value)) <= max(0.011, 1e-9 * abs(rest))  # a cent of rounding
+
+
+def written_in_several_ways(series: pd.Series) -> list[str]:
+    """"Barcelona", "barcelona" and "BARCELONA": one value to a person, three to every count.
+
+    Only where values are shared by many rows, as categories are. In a list of people, "José"
+    and "Jose" are two of them, and dozens of such pairs would bury what matters.
+    """
+    counts = series.dropna().astype(str).value_counts()
+    if len(counts) > max(FEW_CATEGORIES, MAX_CATEGORY_RATIO * counts.sum()):
+        return []
+    groups: dict[str, list[str]] = {}
+    for value in counts.index:  # most frequent first
+        groups.setdefault(_same_value(value), []).append(value)
+    several = [names for names in groups.values() if len(names) > 1]
+    if not several:
+        return []
+    shown = ", ".join(" / ".join(_quoted(name) for name in names[:3]) for names in several[:MAX_VARIANT_GROUPS])
+    more = len(several) - MAX_VARIANT_GROUPS
+    return [text("issue.variants", names=shown, more=text("issue.and_more", count=integer(more)) if more > 0 else "")]
+
+
+def _quoted(name: str) -> str:
+    # A web page shows two spaces as one, and then both ways would look the same.
+    return text("issue.quoted", name=name.replace("  ", " \u00a0"))
+
+
+def _same_value(value: str) -> str:
+    """Without capitals, accents or repeated spaces. The ñ stays: "año" and "ano" are two words."""
+    value = " ".join(value.casefold().split())
+    if value.isascii():
+        return value
+    letters = unicodedata.normalize("NFD", unicodedata.normalize("NFC", value).replace("ñ", "\0"))
+    return "".join(c for c in letters if not unicodedata.combining(c)).replace("\0", "ñ")
 
 
 def comma_or_dot(example: str) -> str:

@@ -3,8 +3,9 @@ import pandas as pd
 import pytest
 
 from csv_analyzer.utils.loader import CSVLoadError, ReadOptions, load_csv
+from csv_analyzer.utils.quality import quality_report
 from csv_analyzer.utils.types import ColumnType as T
-from csv_analyzer.utils.types import infer_column_type, to_datetime, to_number
+from csv_analyzer.utils.types import apply_types, infer_column_type, infer_column_types, to_datetime, to_number
 
 BANK = """Cuenta;ES00 0000 0000
 Titular;Botiga SL
@@ -87,3 +88,46 @@ def test_months_written_out(written, day):
 @pytest.mark.parametrize("written", ["31 feb 2026", "3 foo 2026", "enero 2026", "12 monos 2026"])
 def test_what_is_not_a_date(written):
     assert to_datetime(text(written)).isna().all()
+
+
+def issues(csv):
+    raw = load_csv(csv.encode()).df
+    types = infer_column_types(raw)
+    report = quality_report(apply_types(raw, types)[0], types)
+    return dict(zip(report["column"], report["issues"]))
+
+
+INVOICES = "invoice;client;total\nF1;Ana;10,50\nF2;Pau;20,00\nF3;Eva;5,25\nF4;Jon;4,25\n"
+
+
+def test_a_total_row_is_pointed_out():
+    assert "“TOTAL” looks like the total" in issues(INVOICES + "TOTAL;;40,00\n")["invoice"]
+    assert "“Total general:”" in issues(INVOICES + ";Total general:;39,00\n")["client"]  # even if it doesn't add up
+    first = "zone,people\nTotal,100\nA,10\nB,20\nC,30\nD,40\n"
+    assert "“Total”" in issues(first)["zone"]
+
+
+def test_a_total_whose_label_was_lost_is_pointed_out():
+    rows = "".join(f"{i},{i * 1.5},x{i % 3}\n" for i in range(1, 41))
+    assert "sum of all the others" in issues("n,amount,kind\n" + rows + "TOTAL,1230,\n")["amount"]
+
+
+@pytest.mark.parametrize("csv", [
+    INVOICES,
+    "station,litres\nRepsol,10\nTotal,25\nCepsa,30\nShell,41\nBP,7\n",       # a brand
+    "kind,n\ntotal,1\npartial,2\ntotal,3\npartial,4\ntotal,10\n",            # a category
+    "a,b\n1,2\n2,\n3,5\n",                                                     # too few to tell
+])
+def test_what_is_not_a_total(csv):
+    assert not any("total of" in i or "sum of" in i for i in issues(csv).values())
+
+
+def test_a_value_written_in_several_ways_is_pointed_out():
+    found = issues("city,n\n" + "Barcelona,1\nBarcelona,2\nbarcelona,3\nMADRID,4\nMadrid,5\nMadrid,6\nLeón,7\nLeon,8\nVigo,9\n")
+    assert "different ways: “Barcelona” / “barcelona”, “Madrid” / “MADRID”, “León” / “Leon”" in found["city"]
+    assert "city" not in issues("city,n\nCataño,1\nCatano,2\nVigo,3\n")
+
+
+def test_people_with_similar_names_are_not_one_value():
+    names = [f"Name{i}" for i in range(60)] + ["José", "Jose"]
+    assert "name" not in issues("name,n\n" + "".join(f"{name},{i % 7}\n" for i, name in enumerate(names * 2)))

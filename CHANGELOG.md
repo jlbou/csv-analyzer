@@ -10,6 +10,8 @@ All notable changes to this project. Versions follow [semantic versioning](https
 - CSV files with lines above the header (bank statements, accounting exports: account, period...) are read from the header on. They used to be refused.
 - Numbers written "49,90 EUR", "(100,00)", "300,00-" or with a typographic minus are read as numbers. A column that mixes currencies stays as text: adding euros and dollars up means nothing.
 - Dates with the month written out, in English, Spanish or Catalan ("3 ene 2026", "Dec 28, 2026"), are read as dates.
+- The data checks point out a total row among the data ("TOTAL", or a last row that adds up the others): left in, every sum counts everything twice.
+- The data checks point out one value written in several ways ("Barcelona", "barcelona", "MADRID"...), which every count and chart takes for different ones.
 - A line with more values than the rest is reported with its number and the likely cause.
 - Fixed: whole numbers of 17 digits or more lost their last digits in the clean CSV.
 
