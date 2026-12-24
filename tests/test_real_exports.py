@@ -27,6 +27,16 @@ def test_a_bank_statement_is_read_from_its_header():
     assert list(loaded.df.columns) == ["Fecha", "Concepto", "Importe", "Saldo"] and len(loaded.df) == 3
 
 
+@pytest.mark.parametrize("rows", [
+    "3 ene 2026;Luz;(45,30)\n4 de febrero de 2026;Venta;1.850,00 EUR\n5 mar 2026;Cuota;3,00-\n",
+    "02/11/2026;Luz;-45,30\n",
+    "02/11/2026;Luz, gas;-45,30\n03/11/2026;Venta;1.850,00\n",
+])
+def test_decimal_commas_are_not_the_separator_of_a_short_statement(rows):
+    loaded = load_csv(("Cuenta;ES00\nTitular;Botiga\n\nFecha;Concepto;Importe\n" + rows).encode())
+    assert loaded.separator == ";" and list(loaded.df.columns) == ["Fecha", "Concepto", "Importe"]
+
+
 def test_a_title_that_excel_pads_with_separators_is_not_the_header():
     loaded = load_csv(b"Ventas 2026;;;\n;;;\nid;ciudad;importe;2025\n1;Vigo;3,5;1\n2;Lugo;4;2\n")
     assert loaded.header_row == 3 and list(loaded.df.columns) == ["id", "ciudad", "importe", "2025"]

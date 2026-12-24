@@ -338,7 +338,7 @@ def _csv_layout(sample: str, separator: str, fixed: bool) -> tuple[str, int]:
     """
     rows = _sample_rows(sample, separator)
     width, _ = _table_width(rows)
-    if width < 3 or not rows or not _is_above_table(rows[0][1], width):
+    if not rows or not _is_above_table(rows[0][1], max(width, 2)):
         return separator, 0
     if not fixed:
         # The right separator is the one that splits most lines into the same number of values.
@@ -347,10 +347,16 @@ def _csv_layout(sample: str, separator: str, fixed: bool) -> tuple[str, int]:
         width, _ = _table_width(rows)
         if width < 3 or not _is_above_table(rows[0][1], width):
             return separator, 0
+    elif width < 3:
+        return separator, 0
     else:
         best = separator
+    # "Account;ES00" above a table of three columns is nearly as wide as it: then only a line
+    # with every name counts as the header.
+    enough = math.ceil(0.6 * width)
+    needed = enough if sum(1 for v in rows[0][1] if v) < enough else width
     for line, row in rows[:HEADER_SEARCH_ROWS]:
-        if len(row) >= width and sum(1 for v in row if v) >= math.ceil(0.6 * width):
+        if len(row) >= width and sum(1 for v in row if v) >= needed:
             return (separator, 0) if any(_LIKE_DATA.match(v) for v in row) else (best, line)
     return separator, 0
 
@@ -362,7 +368,7 @@ _LIKE_DATA = re.compile(r"^(?!(19|20)\d\d$)[-+(]?[€$£]?\s?\d[\d.,:/\s-]*[€$
 def _is_above_table(row: list[str], width: int) -> bool:
     """A title or note: fewer values than the table, or (Excel pads them) only the first one."""
     if len(row) < width:
-        return sum(1 for v in row if v) < math.ceil(0.6 * width)
+        return True
     return bool(row[0]) and not any(row[1:])
 
 

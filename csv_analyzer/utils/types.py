@@ -307,11 +307,11 @@ def _months_as_numbers(text: pd.Series) -> pd.Series:
     if not named.any():
         return text
     text = text.copy()
-    text[named] = text[named].map({value: _month_as_number(value) for value in text[named].unique()}).astype("string")
+    text[named] = text[named].map({value: month_as_number(value) for value in text[named].unique()}).astype("string")
     return text
 
 
-def _month_as_number(value: str) -> str:
+def month_as_number(value: str) -> str:
     if match := _DAY_FIRST.fullmatch(value):
         day, name, year, time = match.groups()
     elif match := _MONTH_FIRST.fullmatch(value):

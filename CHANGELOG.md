@@ -2,7 +2,9 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0 — 2026-12-24
+
+Files as banks, shops and accounting programs export them.
 
 - The home page opens the example with one click; before, its link led to the upload page. Example openings are counted apart from people's own files.
 - The home page says what the privacy page already did: files are kept in memory for 30 minutes after the last click, not "never stored".

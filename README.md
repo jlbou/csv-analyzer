@@ -56,8 +56,9 @@ Both print the file they wrote on its own line on stdout (handy in scripts), and
 
 ## What you get
 
+- **Real exports read as they come**: lines about the account or the period above the header, decimal commas, amounts like 49,90 EUR or (100,00), dates like 3 ene 2026 (months in English, Spanish or Catalan).
 - **Columns and their types**: numeric, category, date, identifier or text, with an example value. A wrong guess can be changed, and the page says how many values could not be converted.
-- **Summary and data quality**: rows, columns, duplicated rows. Empty, constant and mostly empty columns. Values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
+- **Summary and data quality**: rows, columns, duplicated rows. Empty, constant and mostly empty columns. A total row left among the data, and one value written in several ways (Barcelona, barcelona). Values that break a column's scale (an 11,245 $ night, a flat with 127 beds, a 0 in a 1–5 rating).
 - **What moves with a number**: pick what you want to explain (often guessed from the names: price, total, sales…) and see the columns that rise and fall with it.
 - **Compare**: a value by group (city, month…) as a mean, sum, median or count.
 - **Column details**: statistics and a chart chosen by the column's type (distribution with outliers, most frequent values, rows over time).
