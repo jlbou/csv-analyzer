@@ -77,6 +77,8 @@ def _describe(source: Path, loaded, df) -> None:
            else f"separator {loaded.separator!r}, encoding {loaded.encoding}"
                 + (f", header on row {loaded.header_row}" if loaded.header_row > 1 else ""))
     print(f"{source.name}: {df.shape[0]:,} rows, {df.shape[1]} columns ({how})", file=sys.stderr)
+    if loaded.merged_filled:
+        print(f"  empty cells filled in from merged cells: {loaded.merged_filled:,}", file=sys.stderr)
     if loaded.repeated_headers:
         print(f"  {loaded.repeated_headers:,} line{'s' if loaded.repeated_headers > 1 else ''} that repeated the header left out",
               file=sys.stderr)

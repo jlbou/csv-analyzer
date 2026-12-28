@@ -2,8 +2,11 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.6.0 — 2026-12-28
 
+Excel, in and out.
+
+- Merged cells in Excel files are understood: a "North" beside four rows names the four, and columns below a merged "2025" are called "2025 Units", not "Units" and "Units.1". Merged amounts aren't repeated, as they would count twice.
 - The clean data can be downloaded as an Excel file, with real numbers and dates: a CSV with commas and decimal points opens wrong in an Excel set up in Spanish. In a terminal, `csv-checkup clean sales.csv -o sales.xlsx`.
 
 ## 0.5.0 — 2026-12-28

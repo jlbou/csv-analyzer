@@ -104,6 +104,7 @@ class LoadedCSV:
     header_row: int | None = None
     sheets: dict[str, "Sheet"] = field(default_factory=dict, repr=False)
     repeated_headers: int = 0  # lines left out because they only repeat the header
+    merged_filled: int = 0     # spreadsheets: cells given the value of the merged cell they are part of
 
     @property
     def is_spreadsheet(self) -> bool:
@@ -115,6 +116,7 @@ class Sheet:
     df: pd.DataFrame = field(repr=False)
     header_row: int
     repeated_headers: int = 0
+    merged_filled: int = 0
 
 
 def file_stem(name: str) -> str:
@@ -221,7 +223,7 @@ def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | N
             if len(sheets) == MAX_SHEETS:
                 break
             calamine_sheet = book.get_sheet_by_name(name)
-            table = _sheet_table(calamine_sheet.to_python(), calamine_sheet.start)
+            table = _sheet_table(calamine_sheet.to_python(), calamine_sheet.start, merged=_merged(calamine_sheet))
             if table is not None:
                 sheets[name] = table
     except CalamineError as e:
@@ -238,25 +240,43 @@ def load_spreadsheet(raw: bytes, max_bytes: int = MAX_FILE_BYTES, sheet: str | N
     chosen = sheets[sheet]
     if header_row is not None:
         calamine_sheet = book.get_sheet_by_name(sheet)
-        chosen = _sheet_table(calamine_sheet.to_python(), calamine_sheet.start, header_row)
+        chosen = _sheet_table(calamine_sheet.to_python(), calamine_sheet.start, header_row, _merged(calamine_sheet))
         if chosen is None:
             raise CSVLoadError(text("load.no_rows_below", row=header_row))
         sheets[sheet] = chosen
     return LoadedCSV(df=chosen.df, sheet=sheet, header_row=chosen.header_row, sheets=sheets,
-                     repeated_headers=chosen.repeated_headers)
+                     repeated_headers=chosen.repeated_headers, merged_filled=chosen.merged_filled)
 
 
-def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: int | None = None) -> Sheet | None:
+def _merged(sheet) -> list:
+    try:
+        return list(sheet.merged_cell_ranges or [])
+    except Exception:  # not every format says which cells are merged
+        return []
+
+
+def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: int | None = None,
+                 merged: list | None = None) -> Sheet | None:
     """The table in a sheet, every value as text; None if it has no data row.
 
     header_row: the header's row number as the spreadsheet shows it, instead of finding it.
+    merged: ((first row, first column), (last row, last column)) of each merged cell. The file
+    keeps its value in the first of them only, so a "North" beside four rows would name one.
     """
     cells = [[_cell_text(v) for v in row] for row in rows]
     if not any(any(row) for row in cells):
         return None
     first_row = (start[0] if start else 0) + 1   # calamine starts at the first used cell
+    top, left = start or (0, 0)
+    spans = [(r0 - top, c0 - left, r1 - top, c1 - left) for (r0, c0), (r1, c1) in merged or []]
+    spans = [s for s in spans if s[0] >= 0 and s[1] >= 0 and s[0] < len(cells) and s[1] < len(cells[s[0]])]
+    filled = _fill_down(cells, rows, spans)
     if header_row is None:
         header = _header_index(cells)
+        # "2025" above "Units" and "Amount": the names are in the row below
+        if any(r0 == header and c1 > c0 for r0, c0, _, c1 in spans) and header + 2 < len(cells) \
+                and sum(map(bool, cells[header + 1])) > sum(map(bool, cells[header])):
+            header += 1
     elif first_row <= header_row < first_row + len(cells):
         header = header_row - first_row
     else:
@@ -267,13 +287,44 @@ def _sheet_table(rows: list[list], start: tuple[int, int] | None, header_row: in
     width = max(len(row) for row in cells[header:])
     pad = lambda row: row + [""] * (width - len(row))
     names, body = pad(cells[header]), [pad(row) for row in body]
+    names = _with_groups(names, cells, header, spans)
     # Columns with no name and no value are leftovers of the sheet's layout, not data.
     keep = [j for j in range(width) if names[j] or any(row[j] for row in body)]
     names = _column_names([names[j] for j in keep])
     # Text, with None for empty cells: the same as a CSV read with dtype=str.
     df = pd.DataFrame([[row[j] or None for j in keep] for row in body], columns=names, dtype=object)
     df, repeated = _without_repeated_headers(df)
-    return None if df.empty else Sheet(df=df, header_row=first_row + header, repeated_headers=repeated)
+    return None if df.empty else Sheet(df=df, header_row=first_row + header, repeated_headers=repeated,
+                                            merged_filled=sum(1 for row in filled if row > header))
+
+
+def _fill_down(cells: list[list[str]], rows: list[list], spans: list[tuple]) -> list[int]:
+    """Give every row beside a merged cell its value. Returns the row of each cell filled.
+
+    Not to numbers: an amount merged across two rows is one amount, and repeated it would
+    count twice in every sum.
+    """
+    filled = []
+    for r0, c0, r1, _ in spans:
+        if r1 == r0 or not cells[r0][c0] or (isinstance(rows[r0][c0], (int, float)) and not isinstance(rows[r0][c0], bool)):
+            continue
+        for r in range(r0 + 1, min(r1 + 1, len(cells))):
+            if c0 < len(cells[r]) and not cells[r][c0]:
+                cells[r][c0] = cells[r0][c0]
+                filled.append(r)
+    return filled
+
+
+def _with_groups(names: list[str], cells: list[list[str]], header: int, spans: list[tuple]) -> list[str]:
+    """Two "Units" columns, one below "2025" and one below "2026": "2025 Units", "2026 Units".
+    Only when names repeat; a title merged above the whole table names nothing."""
+    if header == 0 or len(set(filter(None, names))) == len(list(filter(None, names))):
+        return names
+    groups = {}
+    for r0, c0, r1, c1 in spans:
+        if r0 <= header - 1 <= r1 and c1 > c0 and c1 - c0 + 1 < len(names) and cells[r0][c0]:
+            groups |= {c: cells[r0][c0] for c in range(c0, c1 + 1)}
+    return [f"{groups[c]} {name}" if name and c in groups else name for c, name in enumerate(names)]
 
 
 def _header_index(cells: list[list[str]]) -> int:

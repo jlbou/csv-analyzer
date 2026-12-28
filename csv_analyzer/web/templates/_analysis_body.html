@@ -73,7 +73,7 @@
   {% else %}
     <div class="source-line">
     {% if analysis.sheet %}
-      <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}{% if analysis.repeated_headers == 1 %} {{ t("analysis.repeated_one") }}{% elif analysis.repeated_headers %} {{ t("analysis.repeated", count=analysis.repeated_headers) }}{% endif %}</p>
+      <p class="detected">{{ t("analysis.detected_sheet", sheet=analysis.sheet, row=analysis.header_row) }}{% if analysis.merged_filled %} {{ t("analysis.merged", count=analysis.merged_filled) }}{% endif %}{% if analysis.repeated_headers == 1 %} {{ t("analysis.repeated_one") }}{% elif analysis.repeated_headers %} {{ t("analysis.repeated", count=analysis.repeated_headers) }}{% endif %}</p>
       {% if analysis.sheets|length > 1 %}
       <form class="sheet-form" method="post" action="{{ base }}/a/{{ id }}/sheet">
         <label for="sheet">{{ t("analysis.sheet") }}</label>
