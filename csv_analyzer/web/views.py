@@ -9,6 +9,7 @@ import pandas as pd
 
 from csv_analyzer.i18n import integer, percent, using_language
 from csv_analyzer.utils.analysis import get_summary, guess_focus
+from csv_analyzer.utils.excel_out import MAX_SERVER_CELLS, fits
 from csv_analyzer.utils.loader import ENCODING_CHOICES, ReadOptions
 from csv_analyzer.utils.quality import (
     MAX_VARIANT_GROUPS, find_total_row, format_number, issue_sentences, quality_report, quoted, spelling_groups,
@@ -157,6 +158,7 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "separator": separator_label(analysis.separator, t) if analysis.separator else None,
         "read_form": read_form(analysis, t),
         "clean_form": {"duplicates": duplicates, "empty_columns": int(quality["empty"].sum()) if len(quality) else 0,
+                       "excel": fits(*df.shape, MAX_SERVER_CELLS),
                        **_judgement_calls(df, analysis.types, t)},
     }
 

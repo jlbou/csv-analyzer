@@ -34,6 +34,7 @@ from urllib.parse import quote
 
 from csv_analyzer.i18n import LANGUAGES, long_date, text, using_language, vega_locale_json
 from csv_analyzer.utils.clean import CleanOptions, clean_data, to_csv_bytes
+from csv_analyzer.utils.excel_out import MAX_SERVER_CELLS, ExcelLimitError, fits, to_xlsx_bytes
 from csv_analyzer.utils.loader import file_stem
 from csv_analyzer.utils.report import ReportOptions, add_share_header, build_report
 from csv_analyzer.utils.shares import APP_URL, SHARE_BASE_URL, TTL, RateLimiter, ShareError, ShareStore
@@ -46,6 +47,7 @@ from csv_analyzer.web.charts import View
 from csv_analyzer.web.views import change_message, page_context, progress_context, read_options_from, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CLEAN_FIELDS = ("types", "blanks", "duplicates", "empty_columns", "total_row", "spelling")
 
 
@@ -300,7 +302,7 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
 
         @app.get(f"{base}/a/{{analysis_id}}/clean")
         def clean(request: Request, analysis_id: str):
-            """The data as a clean CSV, with the corrections ticked on the page (utils.clean)."""
+            """The data as a clean CSV or Excel file, with the corrections ticked on the page (utils.clean)."""
             analysis = store.get(analysis_id)
             raw = store.raw(analysis_id) if analysis else None
             if analysis is None or raw is None:
@@ -311,16 +313,23 @@ def create_app(store: AnalysisStore, base: str = BASE, max_reads: int = MAX_CONC
                 if "sent" in ticked else CleanOptions()
             start = time.perf_counter()
             cleaned, _ = clean_data(raw, analysis.df, analysis.types, options)
-            body = to_csv_bytes(cleaned)
-            log.info("timing clean total=%.2fs", time.perf_counter() - start)
+            body, suffix, media_type = None, "csv", "text/csv; charset=utf-8"
+            if ticked.get("format") == "xlsx" and fits(*cleaned.shape, MAX_SERVER_CELLS):
+                try:
+                    body, suffix, media_type = to_xlsx_bytes(cleaned, analysis.types), "xlsx", XLSX_TYPE
+                except ExcelLimitError:
+                    pass  # a cell longer than Excel admits: the CSV holds everything
+            if body is None:
+                body = to_csv_bytes(cleaned)
+            log.info("timing clean format=%s total=%.2fs", suffix, time.perf_counter() - start)
             log_event("clean", session_of(analysis_id), rows=len(cleaned), columns=len(cleaned.columns), lang=lang,
                       own=own(request))
             stem = file_stem(analysis.name)
             if analysis.sheet and len(analysis.sheets) > 1:
                 stem = f"{stem}_{analysis.sheet}"
-            filename = f"{stem or 'data'}_clean.csv"
+            filename = f"{stem or 'data'}_clean.{suffix}"
             ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
-            return Response(body, media_type="text/csv; charset=utf-8", headers={
+            return Response(body, media_type=media_type, headers={
                 "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
                 "Cache-Control": "no-store"})
 

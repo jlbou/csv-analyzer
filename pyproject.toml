@@ -35,6 +35,7 @@ dependencies = [
     "python-multipart>=0.0.18",
     "pyarrow>=18",
     "python-calamine>=0.10",  # Excel and OpenDocument spreadsheets (utils/loader.py)
+    "xlsxwriter>=3.2",        # the clean download as an Excel file (utils/excel_out.py)
 ]
 
 [project.scripts]

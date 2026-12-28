@@ -2,6 +2,10 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The clean data can be downloaded as an Excel file, with real numbers and dates: a CSV with commas and decimal points opens wrong in an Excel set up in Spanish. In a terminal, `csv-checkup clean sales.csv -o sales.xlsx`.
+
 ## 0.5.0 — 2026-12-28
 
 The clean download fixes what the checks point out.

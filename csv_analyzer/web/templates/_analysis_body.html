@@ -187,7 +187,12 @@
         {% if clean_form.spelling %}
         <label><input type="checkbox" name="spelling" value="1"> {{ clean_form.spelling }}</label>
         {% endif %}
-        <button class="btn btn-light" type="submit">{{ t("clean.submit") }}</button>
+        <div class="clean-buttons">
+          {% if clean_form.excel %}
+          <button class="btn btn-light" type="submit" name="format" value="xlsx">{{ t("clean.submit_excel") }}</button>
+          {% endif %}
+          <button class="btn btn-light" type="submit">{{ t("clean.submit") }}</button>
+        </div>
       </form>
     </section>
 

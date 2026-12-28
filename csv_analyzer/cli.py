@@ -149,7 +149,15 @@ def clean(args) -> int:
     if out.resolve() == source.resolve():
         print("error: the clean file would replace the original; choose another name with -o", file=sys.stderr)
         return 2
-    out.write_bytes(to_csv_bytes(cleaned))
+    if out.suffix.lower() == ".xlsx":
+        from csv_analyzer.utils.excel_out import ExcelLimitError, to_xlsx_bytes
+        try:
+            out.write_bytes(to_xlsx_bytes(cleaned, types))
+        except ExcelLimitError:
+            print("error: the data doesn't fit in an Excel sheet; write a .csv instead", file=sys.stderr)
+            return 1
+    else:
+        out.write_bytes(to_csv_bytes(cleaned))
 
     _describe(source, loaded, df)
     log = sys.stderr
@@ -291,7 +299,8 @@ def build_parser() -> argparse.ArgumentParser:
                                         "spaces and \"-\" cells cleared, duplicated rows and empty columns removed. "
                                         "A value that doesn't fit its column's type is kept as written.")
     read_options(p)
-    p.add_argument("-o", "--output", help="where to write it (default: <file name>_clean.csv here)")
+    p.add_argument("-o", "--output", help="where to write it (default: <file name>_clean.csv here); "
+                   "a name ending in .xlsx writes an Excel file")
     p.add_argument("--no-types", action="store_true", help="keep numbers, dates and yes/no as written")
     p.add_argument("--no-blanks", action="store_true", help="keep spaces around values and \"-\" or \"?\" cells")
     p.add_argument("--keep-duplicates", action="store_true", help="keep duplicated rows")
