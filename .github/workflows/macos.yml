@@ -1,0 +1,38 @@
+name: macos
+
+# The same checks as tests.yml, on macOS: once a week and by hand (Actions > macos > Run workflow).
+# Not on every push: GitHub has few macOS machines, and jobs often wait for one until they fail.
+# "The job was not acquired by Runner" means that, not that a test failed: run it again later.
+on:
+  schedule:
+    - cron: "17 4 * * 0"  # Sundays at 04:17 UTC, when fewer people are waiting
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macos · Python 3.13
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt build
+      - run: python -m pytest -q
+      - run: python -m build
+      - name: Install the wheel in a clean environment and use the command
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          BIN="$RUNNER_TEMP/clean/bin"
+          "$BIN/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$BIN/csv-checkup" --version
+          SAMPLE=$("$BIN/python" -c "from csv_analyzer.web.app import SAMPLE; print(SAMPLE)")
+          "$BIN/csv-checkup" report "$SAMPLE" -o report.html
+          grep -q "clients_purchases.csv" report.html

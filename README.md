@@ -110,7 +110,7 @@ pip install -e ".[test]"
 pytest                             # in parallel, one process per core; -p no:xdist for one process
 ```
 
-Every push runs the tests on Linux, Windows and macOS with Python 3.12 and 3.13, and builds and installs the package in a clean environment ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
+Every push runs the tests on Linux and Windows with Python 3.12 and 3.13, and builds and installs the package in a clean environment ([tests.yml](.github/workflows/tests.yml)). The same runs on macOS once a week ([macos.yml](.github/workflows/macos.yml)).
 
 ```
 csv_analyzer/

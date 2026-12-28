@@ -1,7 +1,8 @@
 name: tests
 
-# Every push and pull request, on the three systems people install it on. Windows found
-# bugs Linux never showed (file locking, text encodings), so it isn't optional here.
+# Every push and pull request. Windows found bugs Linux never showed (file locking, text
+# encodings), so it isn't optional here. macOS has its own workflow (macos.yml): GitHub has
+# few of those machines, and a job that never gets one marks the whole push as failed.
 on:
   push:
   pull_request:
@@ -22,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v6
@@ -44,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash
