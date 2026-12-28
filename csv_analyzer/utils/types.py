@@ -90,6 +90,8 @@ _MONTH_NAMES = {name: month for month, names in enumerate((
 _YEAR_AND_TIME = r"(\d{4}|\d{2})(?:,?\s+(\d{1,2}:\d{2}(?::\d{2})?))?"
 _DAY_FIRST = re.compile(rf"(\d{{1,2}})(?:\s+de\s+|\s+d'|[\s/-]+)([^\W\d]+)\.?(?:\s+del?\s+|[\s/,-]+){_YEAR_AND_TIME}")
 _MONTH_FIRST = re.compile(rf"([^\W\d]+)\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+{_YEAR_AND_TIME}")
+# How the row that adds up the others is named, in English, Spanish and Catalan.
+TOTAL_LABEL = re.compile(r"(sub|gran |grand )?total(es|s)?( general)?\s*:?", re.IGNORECASE)
 _BOOLEAN_VALUES = {"true", "false", "yes", "no", "sí", "si", "y", "n", "t", "f"}
 
 
@@ -104,6 +106,8 @@ def infer_column_types(raw: pd.DataFrame, decimal: str | None = None) -> dict[st
 
 def infer_column_type(raw: pd.Series, name: str = "", decimal: str | None = None) -> ColumnType:
     values = with_value(raw)  # a "?" among amounts says nothing about the column's type
+    if len(values) > 1 and (label := _total_label(values)):
+        values = values.drop(label[0])  # "TOTAL" below the dates doesn't make them text
     if values.empty:
         return ColumnType.CATEGORICAL
 
@@ -153,9 +157,13 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
     Returns the converted DataFrame (a new one; raw is not modified) and, per
     column, how many values could not be converted and became empty. Cells that only say
     "no value" (NO_VALUE) are missing, not failed.
+
+    A "TOTAL" lost that way, below a column of dates, still says what its row is: attrs
+    keeps {column: [position, label]} for utils.quality.find_total_row.
     """
     df = pd.DataFrame(index=raw.index)
     failed: dict[str, int] = {}
+    total_labels = {}
     for col in raw.columns:
         column_type = ColumnType(types.get(col, ColumnType.CATEGORICAL))
         text = _clean(raw[col])
@@ -169,8 +177,18 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
         lost = len(with_value(text[converted.isna()])) if converted is not text else 0
         if lost:
             failed[col] = lost
+            if label := _total_label(text[converted.isna()]):
+                total_labels[str(col)] = [int(raw.index.get_loc(label[0])), label[1]]
         df[col] = converted
+    df.attrs["total_labels"] = total_labels
     return df, failed
+
+
+def _total_label(values: pd.Series) -> tuple | None:
+    """(index, "TOTAL") when exactly one value names a total: more are an ordinary category."""
+    candidates = values[values.str.contains("total", case=False, regex=False).fillna(False).astype(bool)]
+    found = [(i, v.strip()) for i, v in candidates.iloc[:100].items() if TOTAL_LABEL.fullmatch(v.strip())]
+    return found[0] if len(found) == 1 else None
 
 
 def to_number(series: pd.Series, decimal: str | None = None) -> pd.Series:

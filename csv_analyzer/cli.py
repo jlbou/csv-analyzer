@@ -1,12 +1,10 @@
-"""The `csv-checkup` command (also installed as `csv-analyzer`, the product's name).
+"""The `csv-checkup` command (also installed as `csv-analyzer`, its old name).
 
     csv-checkup                         open the analyzer in your browser (runs on this computer)
     csv-checkup report data.csv         write data_report.html without opening anything
                                         (also .xlsx, .xls, .ods: --sheet NAME picks a sheet)
                                         (--lang es: the report in Spanish)
     csv-checkup usage | purge-shares    maintenance of the public server (see docs/deploy-vps.md)
-
-The package is "csv-checkup" on PyPI because "csv-analyzer" was already taken there.
 
 Nothing here sends data anywhere: the analyzer listens only on this computer (127.0.0.1)
 unless --host says otherwise, and keeps analyses in a temporary folder deleted when it stops.
@@ -223,7 +221,7 @@ def serve(args) -> int:
         app = create_app(store, local=True, max_upload_mb=args.max_mb)
         port = _free_port(args.host, args.port)
         url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '') else args.host}:{port}/app/"
-        print(f"CSV Analyzer {_version()} is running at {url}  (Ctrl+C to stop)")
+        print(f"CSV Checkup {_version()} is running at {url}  (Ctrl+C to stop)")
         if args.host not in ("127.0.0.1", "localhost"):
             print(f"warning: listening on {args.host}: other computers on your network can open it.")
         if not args.no_browser:

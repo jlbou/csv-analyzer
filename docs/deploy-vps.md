@@ -55,7 +55,7 @@ The file starts with `00-` because sshd keeps the first value it reads for each 
 
 ```bash
 sudo apt -y install docker.io docker-compose-v2 git
-sudo install -d -o $USER -g $USER /opt/csv-analyser && git clone https://github.com/jlbou/csv-analyzer.git /opt/csv-analyser
+sudo install -d -o $USER -g $USER /opt/csv-analyser && git clone https://github.com/jlbou/csv-checkup.git /opt/csv-analyser
 cd /opt/csv-analyser && sudo docker build -t csv-analyser .
 sudo install -d -o 10001 -g 10001 /var/lib/csv-analyser /var/lib/csv-analyser/shares /var/lib/csv-analyser/shares/public
 sudo install -d -m 700 -o 10001 -g 10001 /var/lib/csv-analyser/shares/meta

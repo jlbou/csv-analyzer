@@ -8,7 +8,7 @@ import unicodedata
 import pandas as pd
 
 from csv_analyzer.i18n import decimal, integer, number, percent, text
-from csv_analyzer.utils.types import ColumnType
+from csv_analyzer.utils.types import TOTAL_LABEL, ColumnType
 
 MOSTLY_EMPTY_RATIO = 0.5
 # A value is "extreme" when it breaks the column's scale: more than this many
@@ -17,7 +17,6 @@ MOSTLY_EMPTY_RATIO = 0.5
 # values per column, which buries the few that are really suspicious.
 EXTREME_FACTOR = 3.0
 MIN_ROWS_FOR_EXTREMES = 100  # percentiles of a handful of values mean nothing
-TOTAL_LABEL = re.compile(r"(sub|gran |grand )?total(es|s)?( general)?\s*:?", re.IGNORECASE)
 MIN_VALUES_FOR_SUM = 4       # with fewer, a last value that is the sum of the rest can be chance
 FEW_CATEGORIES = 50          # a column with more different values than this...
 MAX_CATEGORY_RATIO = 0.1     # ...is made of categories if they are at most a tenth of its rows
@@ -92,6 +91,14 @@ def find_total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str,
     if len(df) < 3 or not numeric:
         return None
     last = len(df) - 1
+
+    def adds_up(position: int) -> bool:
+        with_value = [c for c in numeric if pd.notna(df[c].iloc[position])]
+        return bool(with_value) and (position == last or any(_is_sum_of_the_rest(df[c], position) for c in with_value))
+
+    for col, (position, label) in df.attrs.get("total_labels", {}).items():  # lost among dates or numbers
+        if col in df.columns and position <= last and adds_up(position):
+            return col, position, label
     for col in df.columns:
         if types.get(col) in (ColumnType.NUMERIC, ColumnType.DATETIME):
             continue
@@ -100,8 +107,7 @@ def find_total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str,
         found = [i for i in found[:100] if TOTAL_LABEL.fullmatch(labels.iloc[i].strip())]
         if len(found) != 1:  # none, or an ordinary category that many rows have
             continue
-        with_value = [c for c in numeric if pd.notna(df[c].iloc[found[0]])]
-        if with_value and (found[0] == last or any(_is_sum_of_the_rest(df[c], found[0]) for c in with_value)):
+        if adds_up(found[0]):
             return col, int(found[0]), labels.iloc[found[0]].strip()
     if df.iloc[last].isna().any():
         for col in numeric:

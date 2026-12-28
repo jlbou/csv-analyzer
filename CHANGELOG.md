@@ -2,6 +2,14 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## 0.7.0 — 2026-12-28
+
+CSV Analyzer is now CSV Checkup, the name it already had on PyPI and in the terminal.
+
+- One name everywhere: the page, the reports and the repository (github.com/jlbou/csv-checkup; the old address redirects). The `csv-analyzer` command and csv.jlbou.dev stay as they were, and shared links keep working.
+- The home page starts from the problems people come with (the bank statement, amounts as text, the double total...), with a real example of a file before and after.
+- Fixed: in a short file, a "TOTAL" below the dates made the whole column text.
+
 ## 0.6.0 — 2026-12-28
 
 Excel, in and out.

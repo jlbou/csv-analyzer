@@ -46,6 +46,7 @@ def structured_data(site_url: str, lang: str = "en") -> str:
             "@context": "https://schema.org",
             "@type": "WebApplication",
             "name": c.NAME,
+            "alternateName": "CSV Analyzer",  # its name until December 2026
             "url": f"{site_url}{c.HOME}",
             "inLanguage": lang,
             "description": c.DESCRIPTION,
@@ -76,6 +77,8 @@ def llms_txt(site_url: str) -> str:
     lines = [f"# {content.NAME}", "", f"> {content.DESCRIPTION}", "",
              f"Open the tool: {site_url}/app/", "", "## What it does", ""]
     lines += [f"- {title}: {text}" for title, text in content.FEATURES]
+    lines += ["", "## Problems it deals with", ""]
+    lines += [f"- {title}: {text}" for title, text in content.PROBLEMS]
     lines += ["", "## Column types it recognizes", ""]
     lines += [f"- {name}: {how} (for example `{example}`)" for name, how, example in content.COLUMN_TYPES]
     lines += ["", "## Questions", ""]

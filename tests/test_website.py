@@ -125,7 +125,7 @@ def test_sitemap_robots_and_llms_txt(site):
     robots = (site / "robots.txt").read_text(encoding="utf-8")
     assert f"Sitemap: {SITE}/sitemap.xml" in robots and "Disallow" not in robots   # the tool says noindex itself
     llms = (site / "llms.txt").read_text(encoding="utf-8")
-    assert llms.startswith("# CSV Analyzer\n\n> ") and f"{SITE}/app/" in llms
+    assert llms.startswith("# CSV Checkup\n\n> ") and f"{SITE}/app/" in llms
 
 
 def test_the_404_page_is_not_indexed(site):
@@ -144,11 +144,22 @@ def test_the_product_name_is_spelled_one_way(site):
         if path.suffix in {".html", ".txt", ".xml", ".js", ".css"}:
             text = path.read_text(encoding="utf-8")
             assert "CSV Analyser" not in text and "analyser" not in text.replace("csv-analyser", ""), path
+            # the old name, only where search engines are told it is the same thing
+            assert "CSV Analyzer" not in text.replace('"alternateName": "CSV Analyzer"', ""), path
+            assert "Check-up" not in text and "CheckUp" not in text and "CSV Check-" not in text, path
+
+
+def test_the_analyzer_and_the_reports_use_the_same_name():
+    from csv_analyzer.i18n import LANGUAGES, using_language, text
+    for lang in LANGUAGES:
+        with using_language(lang):
+            assert text("app.title") == content.NAME
+            assert content.NAME in text("report.title", name="x") and content.NAME in text("report.footer", date="x")
 
 
 def test_the_title_starts_with_the_name_and_fits_in_search_results(site):
     title = re.search(r"<title>(.*?)</title>", (site / "index.html").read_text(encoding="utf-8")).group(1)
-    assert title.startswith("CSV Analyzer") and len(title) <= 60
+    assert title.startswith("CSV Checkup") and len(title) <= 60
 
 
 def test_shared_links_show_a_picture(site, home):
@@ -217,3 +228,24 @@ def test_each_language_shares_its_own_picture(site):
     assert spanish.find("meta", property="og:image")[0]["content"] == f"{SITE}/static/og-es.png"
     png = (site / "static" / "og-es.png").read_bytes()
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and png[16:24] == (1200).to_bytes(4, "big") + (630).to_bytes(4, "big")
+
+
+@pytest.mark.parametrize("lang", ["en", "es"])
+def test_the_example_beside_the_title_is_what_the_tool_does(lang):
+    from csv_analyzer.utils.clean import CleanOptions, clean_data
+    from csv_analyzer.utils.loader import load_csv
+    from csv_analyzer.utils.types import apply_types, infer_column_types
+    c = content.for_language(lang)
+    raw = load_csv("\n".join(c.ART_RAW).encode()).df
+    types = infer_column_types(raw)
+    cleaned, _ = clean_data(raw, apply_types(raw, types)[0], types, CleanOptions(total_row=True, spelling=True))
+    assert list(cleaned.columns) == c.ART_HEAD
+    assert [tuple(row) for row in cleaned.itertuples(index=False)] == c.ART_ROWS
+    assert [types[name].value for name in c.ART_HEAD] == ["datetime", "categorical", "categorical", "numeric"]
+
+
+def test_the_problems_are_on_the_page_and_in_llms_txt(site, home, spanish):
+    llms = (site / "llms.txt").read_text(encoding="utf-8")
+    for title, _ in content.PROBLEMS:
+        assert title in home.html and title in llms
+    assert "La suma sale el doble" in spanish.html

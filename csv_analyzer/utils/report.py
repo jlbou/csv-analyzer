@@ -99,7 +99,7 @@ def _build_report(df: pd.DataFrame, types: dict[str, ColumnType], options: Repor
 <style>{_font_face()}{_CSS}</style></head>
 <body>
 <header class="bar"><div class="bar-row">
-  <span class="brand">{_MARK}CSV Analyzer</span><span class="sep">/</span>
+  <span class="brand">{_MARK}CSV Checkup</span><span class="sep">/</span>
   <span class="file">{_e(options.file_name)}</span><span class="meta">{meta}</span>
 </div></header>
 <main>
@@ -430,7 +430,7 @@ def add_share_header(report_html: str, expires_at: datetime, app_url: str) -> st
     link's address from being sent to the map tile server."""
     expires = f"{expires_at.day} {date(expires_at, '%B %Y')}"
     app = _e(app_url)
-    shared = _e(text("report.shared", app="\0", date=expires)).replace("\0", f"<a href='{app}'>CSV Analyzer</a>")
+    shared = _e(text("report.shared", app="\0", date=expires)).replace("\0", f"<a href='{app}'>CSV Checkup</a>")
     banner = (f"<div class='shared'><span>{shared}</span>"
               f"<a class='cta' href='{app}'>{_e(text('report.own_csv'))}</a></div>")
     report_html = report_html.replace("<head>", "<head>" + _SHARE_HEAD, 1)

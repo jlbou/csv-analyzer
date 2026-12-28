@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csv-checkup"
-version = "0.6.0"
+version = "0.7.0"
 description = "Analyze any CSV file in your browser: summary, data quality checks and interactive charts, without writing code."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -39,7 +39,7 @@ dependencies = [
 ]
 
 [project.scripts]
-# "csv-checkup" like the package; "csv-analyzer", the product's name, does the same.
+# "csv-analyzer" is the name it had until 0.7.0: it does the same, for whoever still types it.
 csv-checkup = "csv_analyzer.cli:main"
 csv-analyzer = "csv_analyzer.cli:main"
 
@@ -48,10 +48,10 @@ test = ["pytest>=8", "pytest-xdist>=3.6", "httpx2>=2.18", "vl-convert-python>=1.
 
 [project.urls]
 Homepage = "https://csv.jlbou.dev"
-Documentation = "https://github.com/jlbou/csv-analyzer#readme"
-Source = "https://github.com/jlbou/csv-analyzer"
-Issues = "https://github.com/jlbou/csv-analyzer/issues"
-Changelog = "https://github.com/jlbou/csv-analyzer/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/jlbou/csv-checkup#readme"
+Source = "https://github.com/jlbou/csv-checkup"
+Issues = "https://github.com/jlbou/csv-checkup/issues"
+Changelog = "https://github.com/jlbou/csv-checkup/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["csv_analyzer*"]

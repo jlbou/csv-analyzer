@@ -13,7 +13,7 @@ DEFAULT = "en"
 
 TEXTS = {
     "en": {
-        "app.title": "CSV Analyzer",
+        "app.title": "CSV Checkup",
         "app.privacy": "Privacy",
         "app.skip": "Skip to content",
         "app.source": "Source code",
@@ -143,7 +143,7 @@ TEXTS = {
         "delete.button": "Delete this link",
         "delete.done": "The link was deleted. Anyone who opens it now will see that it no longer exists.",
         "delete.failed": "Nothing was deleted: this link doesn't exist, has expired, or the key is not right.",
-        "delete.go": "Go to CSV Analyzer",
+        "delete.go": "Go to CSV Checkup",
         "palette.legend": "Chart colours",
         "palette.hint": "Also used in the downloaded report.",
         "focus.label": "What do you want to explain?",
@@ -267,9 +267,9 @@ TEXTS = {
         "aggname.median": "median",
         "aggname.count": "count",
         # ---- the HTML report (utils/report.py)
-        "report.title": "CSV Analyzer report: {name}",
+        "report.title": "CSV Checkup report: {name}",
         "report.rows_columns": "{rows} rows, {columns} columns",
-        "report.footer": "Generated with CSV Analyzer on {date}. Values are computed automatically; check them before taking decisions.",
+        "report.footer": "Generated with CSV Checkup on {date}. Values are computed automatically; check them before taking decisions.",
         "report.explains": "What this report explains:",
         "report.quality": "Data quality",
         "report.quality_none": "No missing values, empty or constant columns, extreme values, duplicated rows, totals among the data or values written in several ways.",
@@ -312,7 +312,7 @@ TEXTS = {
     },
     # Spanish (Spain). Typography: a space before % (12,3 %), «de» in long dates.
     "es": {
-        "app.title": "CSV Analyzer",
+        "app.title": "CSV Checkup",
         "app.privacy": "Privacidad",
         "app.skip": "Ir al contenido",
         "app.source": "Código fuente",
@@ -436,7 +436,7 @@ TEXTS = {
         "delete.button": "Borrar este enlace",
         "delete.done": "Se ha borrado el enlace. Quien lo abra ahora verá que ya no existe.",
         "delete.failed": "No se ha borrado nada: este enlace no existe, ha caducado o la clave no es correcta.",
-        "delete.go": "Ir a CSV Analyzer",
+        "delete.go": "Ir a CSV Checkup",
         "palette.legend": "Colores de los gráficos",
         "palette.hint": "También se usan en el informe descargado.",
         "focus.label": "¿Qué quieres explicar?",
@@ -554,9 +554,9 @@ TEXTS = {
         "aggname.sum": "suma",
         "aggname.median": "mediana",
         "aggname.count": "recuento",
-        "report.title": "Informe de CSV Analyzer: {name}",
+        "report.title": "Informe de CSV Checkup: {name}",
         "report.rows_columns": "{rows} filas, {columns} columnas",
-        "report.footer": "Generado con CSV Analyzer el {date}. Los valores se calculan automáticamente; revísalos antes de tomar decisiones.",
+        "report.footer": "Generado con CSV Checkup el {date}. Los valores se calculan automáticamente; revísalos antes de tomar decisiones.",
         "report.explains": "Lo que explica este informe:",
         "report.quality": "Calidad de los datos",
         "report.quality_none": "No hay valores que falten, columnas vacías o constantes, valores extremos, filas duplicadas, totales entre los datos ni valores escritos de varias formas.",

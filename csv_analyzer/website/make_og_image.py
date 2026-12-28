@@ -16,13 +16,13 @@ OUT = {"en": HERE / "static" / "og.png", "es": HERE / "static" / "og-es.png"}
 # The words, as on the home page in each language (weights and no full stops as on the site).
 WORDS = {
     "en": dict(headline=["Drop a CSV", "See what’s in it"],
-               lead=["Column types, data quality checks", "and interactive charts in seconds."],
+               lead=["What is wrong in your file, the charts", "worth seeing, and the data back clean."],
                cols=[("age", "number"), ("city", "category"), ("rating", "30% missing")], empty="empty",
-               address="csv.jlbou.dev", promise="Free, no sign-up. Files are never stored."),
+               address="csv.jlbou.dev", promise="Free, no sign-up. Files deleted after 30 minutes."),
     "es": dict(headline=["Sube un CSV", "Mira lo que contiene"],
-               lead=["Tipos de columna, revisión de calidad", "y gráficos interactivos en segundos."],
+               lead=["Qué falla en tu archivo, los gráficos", "que importan y los datos limpios."],
                cols=[("age", "número"), ("city", "categoría"), ("rating", "falta el 30 %")], empty="vacío",
-               address="csv.jlbou.dev/es", promise="Gratis y sin registro. Los archivos no se guardan."),
+               address="csv.jlbou.dev/es", promise="Gratis y sin registro. Se borra a los 30 minutos."),
 }
 
 W, H, S = 1200, 630, 2  # drawn at twice the size, then reduced: smooth edges
@@ -59,7 +59,7 @@ def draw_image(lang: str = "en") -> Image.Image:
     d.line(p(72, 77, 112, 77), fill=INK, width=3 * S)
     d.line(p(85, 64, 85, 104), fill=INK, width=3 * S)
     d.rectangle(p(87, 79, 110, 102), fill=GREEN)
-    d.text(p(128, 84), "CSV Analyzer", font=font(32, 600), fill=INK, anchor="lm")
+    d.text(p(128, 84), "CSV Checkup", font=font(32, 600), fill=INK, anchor="lm")
 
     # Headline: one size for both lines, the largest at which the longer one fits beside the table.
     size = min(fitting(line, 84, 600, 650) for line in words["headline"])

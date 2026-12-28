@@ -32,29 +32,31 @@
     </div>
 
     <div class="hero-art" aria-hidden="true">
-      <pre class="raw">clients_purchases.csv
-<span class="raw-head">client_id,age,city,purchase_date,unit_price,rating</span>
-CLI0001,32,Valencia,2023-09-08,11.01,
-CLI0002,32,Las Palmas,2023-08-12,40.17,5
-CLI0003,69,Vigo,2023-10-12,100.54,3
-CLI0004,23,Murcia,2023-04-15,43.99,5</pre>
+      <pre class="raw"><span class="raw-name">{{ c.ART_FILE }}</span>
+{% for line in c.ART_RAW %}<span{% if loop.index <= 3 or loop.last %} class="raw-out"{% elif loop.index == 4 %} class="raw-head"{% endif %}>{{ line }}</span>
+{% endfor %}</pre>
       <div class="typed">
         <table>
-          <thead><tr>
-            <th>client_id<span class="t">{{ c.ART_TYPES[0] }}</span></th>
-            <th>age<span class="t t-on">{{ c.ART_TYPES[1] }}</span></th>
-            <th>city<span class="t">{{ c.ART_TYPES[2] }}</span></th>
-            <th>purchase_date<span class="t t-on">{{ c.ART_TYPES[3] }}</span></th>
-            <th class="warn">rating<span class="t t-warn">{{ c.ART_TYPES[4] }}</span></th>
-          </tr></thead>
+          <thead><tr>{% for name in c.ART_HEAD %}<th{% if loop.last %} class="n"{% endif %}>{{ name }}<span class="t{% if loop.index in (1, 4) %} t-on{% endif %}">{{ c.ART_TYPES[loop.index0] }}</span></th>{% endfor %}</tr></thead>
           <tbody>
-            <tr><td>CLI0001</td><td class="n">32</td><td>Valencia</td><td>{{ c.ART_DATES[0] }}</td><td class="warn">{{ c.ART_EMPTY }}</td></tr>
-            <tr><td>CLI0002</td><td class="n">32</td><td>Las Palmas</td><td>{{ c.ART_DATES[1] }}</td><td class="warn-soft n">5</td></tr>
-            <tr><td>CLI0003</td><td class="n">69</td><td>Vigo</td><td>{{ c.ART_DATES[2] }}</td><td class="warn-soft n">3</td></tr>
+          {% for row in c.ART_ROWS %}
+            <tr>{% for value in row %}<td{% if loop.last %} class="n"{% endif %}>{{ value }}</td>{% endfor %}</tr>
+          {% endfor %}
           </tbody>
         </table>
+        <p class="typed-note">{{ c.ART_NOTE }}</p>
       </div>
     </div>
+  </div>
+</section>
+
+<section id="problems" class="wrap section">
+  <h2>{{ c.PROBLEMS_TITLE }}</h2>
+  <p class="lead">{{ c.PROBLEMS_LEAD }}</p>
+  <div class="problems">
+    {% for title, text in c.PROBLEMS %}
+    <div class="problem"><h3>{{ title }}</h3><p>{{ text|code }}</p></div>
+    {% endfor %}
   </div>
 </section>
 

@@ -4,7 +4,7 @@ import pytest
 
 from csv_analyzer.utils.clean import CleanOptions, clean_data
 from csv_analyzer.utils.loader import CSVLoadError, ReadOptions, load_csv
-from csv_analyzer.utils.quality import quality_report
+from csv_analyzer.utils.quality import find_total_row, quality_report
 from csv_analyzer.utils.types import ColumnType as T
 from csv_analyzer.utils.types import apply_types, infer_column_type, infer_column_types, to_datetime, to_number
 
@@ -153,7 +153,7 @@ def test_a_total_row_is_pointed_out():
 
 def test_a_total_whose_label_was_lost_is_pointed_out():
     rows = "".join(f"{i},{i * 1.5},x{i % 3}\n" for i in range(1, 41))
-    assert "sum of all the others" in issues("n,amount,kind\n" + rows + "TOTAL,1230,\n")["amount"]
+    assert "sum of all the others" in issues("n,amount,kind\n" + rows + "SUMA,1230,\n")["amount"]
 
 
 @pytest.mark.parametrize("csv", [
@@ -249,3 +249,21 @@ def test_separators_left_below_the_table_are_not_rows():
 def test_a_web_page_with_a_spreadsheet_s_name_is_explained():
     with pytest.raises(CSVLoadError, match="web page"):
         load_csv(b"\n<html><body><table><tr><td>1</td></tr></table></body></html>")
+
+
+@pytest.mark.parametrize("dates", [("03/11/2026", "04/11/2026", "16/11/2026"), ("1", "2", "3")])
+def test_a_total_below_dates_or_numbers_does_not_make_them_text(dates, tmp_path):
+    from csv_analyzer.web.store import AnalysisStore
+    csv = "day;amount\n" + "".join(f"{d};{n},50\n" for n, d in enumerate(dates)) + "TOTAL;4,50\n"
+    assert "“TOTAL” looks like the total" in issues(csv)["day"]
+    raw = load_csv(csv.encode()).df
+    assert infer_column_types(raw)["day"] is (T.DATETIME if "/" in dates[0] else T.NUMERIC)
+    out, summary = cleaned(csv, total_row=True)
+    assert len(out) == 3 and summary.total_rows == 1
+    assert cleaned(csv)[0]["day"].iloc[-1] == "TOTAL"  # nothing is lost if it stays
+    # and it is still known after the table has been to disk and back, as the page keeps it
+    store = AnalysisStore(tmp_path)
+    analysis = store.add_upload(csv.encode(), "x.csv")
+    store.process(analysis)
+    kept = store.get(analysis)
+    assert find_total_row(kept.df, kept.types)[2] == "TOTAL"
