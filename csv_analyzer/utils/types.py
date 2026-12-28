@@ -159,20 +159,25 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
     "no value" (NO_VALUE) are missing, not failed.
 
     A "TOTAL" lost that way, below a column of dates, still says what its row is: attrs
-    keeps {column: [position, label]} for utils.quality.find_total_row.
+    keeps {column: [position, label]} for utils.quality.find_total_row. And, for the quality
+    checks, the columns of numbers written in two styles ("mixed_numbers", see _read_numbers).
     """
     df = pd.DataFrame(index=raw.index)
     failed: dict[str, int] = {}
-    total_labels = {}
+    total_labels, mixed_numbers = {}, {}
     for col in raw.columns:
         column_type = ColumnType(types.get(col, ColumnType.CATEGORICAL))
         text = _clean(raw[col])
         if column_type is ColumnType.NUMERIC:
-            converted = _number_from_clean(text, decimal)
+            converted, mixed = _read_numbers(text, decimal)
+            if mixed:
+                mixed_numbers[str(col)] = mixed
         elif column_type is ColumnType.DATETIME:
             converted = _datetime_from_clean(text)
         else:
             converted = text
+            if column_type is ColumnType.CATEGORICAL and decimal is None and (mixed := _unread_numbers(text)):
+                mixed_numbers[str(col)] = mixed
 
         lost = len(with_value(text[converted.isna()])) if converted is not text else 0
         if lost:
@@ -180,8 +185,20 @@ def apply_types(raw: pd.DataFrame, types: dict[str, ColumnType],
             if label := _total_label(text[converted.isna()]):
                 total_labels[str(col)] = [int(raw.index.get_loc(label[0])), label[1]]
         df[col] = converted
-    df.attrs["total_labels"] = total_labels
+    df.attrs |= {"total_labels": total_labels, "mixed_numbers": mixed_numbers}
     return df, failed
+
+
+def _unread_numbers(text: pd.Series) -> list | None:
+    """For a column left as text: what _read_numbers says, when it is numbers in two styles
+    with some value that could be either."""
+    values = with_value(text)
+    for sample in (values.head(PROBE_SIZE), values):  # a few values rule nearly every column out
+        plain = plain_number_text(sample)
+        if not len(plain) or plain.str.match(r"^[+-]?[\d.,]*\d%?$").mean() < NUMERIC_MIN_RATIO:
+            return None
+    mixed = _read_numbers(values)[1]
+    return mixed if mixed and mixed[2] else None
 
 
 def _total_label(values: pd.Series) -> tuple | None:
@@ -210,7 +227,19 @@ def to_number(series: pd.Series, decimal: str | None = None) -> pd.Series:
 
 
 def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series:
-    text = plain_number_text(text)
+    return _read_numbers(text, decimal)[0]
+
+
+def _read_numbers(original: pd.Series, decimal: str | None = None) -> tuple[pd.Series, list | None]:
+    """(the numbers, what to say of a column written in two styles, if it is).
+
+    A sheet that several people have touched has "1.234,50" typed as text next to 45.5. Each
+    can only be read one way, so both are. Unless some value could be read either way
+    ("1.234"): then the column keeps to its main style, and the rest isn't read.
+
+    The second part: [an example of each style, the value that could be either or None].
+    """
+    text = plain_number_text(original)
 
     dot_style = pd.to_numeric(text, errors="coerce")
 
@@ -221,7 +250,7 @@ def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series
     comma_style = pd.to_numeric(comma, errors="coerce")
 
     if decimal == ",":
-        return comma_style.astype("Float64")
+        return comma_style.astype("Float64"), None
     candidates = [dot_style] if decimal == "." else [dot_style, comma_style]
     if text.str.contains(",", regex=False).any():  # "1,234.5" needs a comma
         looks_thousands = text.str.match(_THOUSANDS_COMMA).fillna(False).astype(bool)
@@ -229,7 +258,19 @@ def _number_from_clean(text: pd.Series, decimal: str | None = None) -> pd.Series
         candidates.append(pd.to_numeric(thousands, errors="coerce"))
 
     best = max(candidates, key=lambda parsed: parsed.notna().sum())  # max keeps the first on ties
-    return best.astype("Float64")
+    mixed = None
+    unread = best.isna() & text.notna()
+    if decimal is None and unread.any() and best.notna().any():
+        others = pd.concat([c for c in candidates if c is not best], axis=1).bfill(axis=1).iloc[:, 0]
+        second = unread & others.notna()
+        if second.any():
+            either = best.notna() & others.notna() & (best != others)
+            marked = best.notna() & text.str.contains("[.,]", regex=True).fillna(False).astype(bool)
+            first = original[marked] if marked.any() else original[best.notna()]
+            mixed = [str(first.iloc[0]), str(original[second].iloc[0]), str(original[either].iloc[0]) if either.any() else None]
+            if not either.any():
+                best = best.where(~second, others)
+    return best.astype("Float64"), mixed
 
 
 # 1,234 or 12 (and 1.234 or 12): no way to tell the style. Not 0,125: thousands never start with 0.
@@ -319,10 +360,20 @@ def _datetime_from_clean(text: pd.Series) -> pd.Series:
         hits = [f for f in DATE_FORMATS if pd.to_datetime(probe, format=f, errors="coerce").notna().any()]
         formats = hits or DATE_FORMATS
     best = pd.Series(pd.NaT, index=text.index, dtype="datetime64[ns]")
+    best_format = None
     for fmt in formats:
         parsed = pd.to_datetime(text, format=fmt, errors="coerce")
         if parsed.notna().sum() > best.notna().sum():
-            best = parsed
+            best, best_format = parsed, fmt
+    # 2026-12-25 can only be read one way, so a column can mix it with one more format:
+    # Excel's own dates come like that, next to others typed as text.
+    unread = text[best.isna() & text.notna()]
+    if len(unread) and best_format:
+        rest = [f for f in formats if f != "ISO8601"] if best_format == "ISO8601" else ["ISO8601"]
+        found = max((pd.to_datetime(unread, format=f, errors="coerce") for f in rest),
+                    key=lambda parsed: parsed.notna().sum(), default=None)
+        if found is not None and found.notna().any():
+            best = best.fillna(found)
     return best
 
 

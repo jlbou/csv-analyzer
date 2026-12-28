@@ -62,6 +62,8 @@ Both print the file they wrote on its own line on stdout (handy in scripts), and
 | Lines about the account or the period above the table, or a title | The header is found below them |
 | Separator `,` `;` tab or `\|`; UTF-8, UTF-16, Windows-1252 or Latin-1 | Detected |
 | `1.234,50`, `$1,234.00`, `49,90 EUR`, `(100,00)`, `300,00-`, `95%` | Numbers, with the decimals they had |
+| `1.234,50` and `45.5` in the same column | Each read its own way, and pointed out |
+| Every line inside quotes, `"id;""name"";amount"` | Unwrapped into its columns |
 | `25/12/2026`, `3 ene 2026`, `Dec 28, 2026` | Dates (months in English, Spanish or Catalan) |
 | `08001`, `+34 612 345 678`, ids | Left as they are, never averaged |
 | A TOTAL row among the data | Pointed out; the clean download can remove it |
@@ -92,7 +94,7 @@ Running on your computer, nothing is sent anywhere. There is no telemetry and no
 ## Known limitations
 
 - Type detection is heuristic: value patterns plus a few column-name hints (`id`, `code`, `postal`, `phone`…). It can be wrong, which is why types are editable.
-- `1,234` and `1.234` are both read as 1.234, not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. Columns that mix both styles can be misread, and a column of dates is read with a single format: the one that fits the most values.
+- `1,234` and `1.234` are both read as 1.234, not 1234, unless you choose the decimal separator: the data checks say so when a column could be either. A column with both styles is read value by value, unless one of them could be either: then it is left as text, and said so. A column of dates is read with a single format, the one that fits the most values, besides `2026-12-25`.
 - Separator, encoding, header row and decimal separator are guessed. When a guess is wrong, choose them under "Doesn't look right?" on the page, or with `--sep`, `--encoding`, `--header-row` and `--decimal`.
 - Spreadsheets: formulas are read as the values last saved, a merged amount stays in its first cell only (repeated, it would count twice), and password-protected files can't be read. Web pages saved as .xls, as some banks do, have to be saved again as .xlsx or CSV.
 - Column types are guessed from a 5,000-row sample. Big files take time: on a laptop, a 40 MB, 90-column file takes a few seconds.

@@ -21,7 +21,7 @@ import math
 import re
 import zipfile
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import islice
 from pathlib import Path
 
@@ -191,6 +191,11 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
         raise CSVLoadError(text("load.invalid", reason=e)) from e
     except UnicodeError as e:  # only an encoding the person chose can fail like this
         raise CSVLoadError(text("load.wrong_encoding", encoding=encoding)) from e
+
+    if df.shape[1] == 1 and options.separator is None and (inner := _unwrapped(df, raw)):
+        loaded = load_csv(inner, len(inner), options=replace(options, encoding=None))
+        loaded.encoding = original_encoding or encoding
+        return loaded
 
     df, repeated = _without_repeated_headers(_without_empty_end(df))
     if df.empty:
@@ -429,6 +434,23 @@ def _detect_encoding(raw: bytes) -> str:
         except UnicodeDecodeError:
             continue
     raise CSVLoadError(text("load.encoding"))  # unreachable with latin-1, kept as a guard
+
+
+def _unwrapped(df: pd.DataFrame, raw: bytes) -> bytes | None:
+    """The table inside a file whose every line is one quoted value: "id;""name"";amount".
+    Some programs export like that, and a CSV pasted into Excel's first column and saved ends so.
+
+    None unless the lines are quoted and all of them split into the same number of values.
+    """
+    if not raw.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b'"'):
+        return None
+    lines = [str(df.columns[0]), *df.iloc[:, 0].dropna()]
+    inner = "\n".join(lines) + "\n"
+    for separator in SEPARATORS:
+        rows = _sample_rows("\n".join(lines[:HEADER_SEARCH_ROWS * 4]), separator)
+        if len(rows) > 1 and len(rows[0][1]) > 1 and len({len(row) for _, row in rows}) == 1:
+            return inner.encode("utf-8")
+    return None
 
 
 def _csv_layout(sample: str, separator: str, fixed: bool) -> tuple[str, int]:

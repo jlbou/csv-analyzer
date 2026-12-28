@@ -345,9 +345,10 @@ class AnalysisStore:
                         change.applied = False  # it would only empty the column
                     else:
                         df[column] = converted[column]
-                        labels = df.attrs.setdefault("total_labels", {})
-                        labels.pop(column, None)
-                        labels |= {c: v for c, v in converted.attrs["total_labels"].items() if c == column}
+                        for about in ("total_labels", "mixed_numbers"):
+                            known = df.attrs.setdefault(about, {})
+                            known.pop(column, None)
+                            known |= {c: v for c, v in converted.attrs[about].items() if c == column}
                         failed.pop(column, None)
                         ambiguous.pop(column, None)
                         if not decimal:

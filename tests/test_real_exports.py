@@ -267,3 +267,54 @@ def test_a_total_below_dates_or_numbers_does_not_make_them_text(dates, tmp_path)
     store.process(analysis)
     kept = store.get(analysis)
     assert find_total_row(kept.df, kept.types)[2] == "TOTAL"
+
+
+# ---- two styles in one column
+
+@pytest.mark.parametrize("values, numbers", [
+    (("1.234,50", "45.5", "980,00", "12"), [1234.5, 45.5, 980, 12]),
+    (("45.5", "7.25", "3.10", "1.234,50"), [45.5, 7.25, 3.1, 1234.5]),
+    (("1,234.50", "2,500.75", "980,5"), [1234.5, 2500.75, 980.5]),
+])
+def test_decimals_with_comma_and_with_point_are_both_read(values, numbers):
+    assert to_number(text(*values)).tolist() == numbers
+    csv = "n;x\n" + "".join(f"{v};a\n" for v in values)
+    assert infer_column_types(load_csv(csv.encode()).df)["n"] is T.NUMERIC
+    assert "each was read its own way" in issues(csv)["n"]
+
+
+def test_a_value_that_could_be_either_leaves_the_column_as_text_and_it_is_said():
+    csv = "n;x\n" + "".join(f"{v};a\n" for v in ("1.234,50", "45.5", "1.234", "980,00", "7.5"))
+    assert infer_column_types(load_csv(csv.encode()).df)["n"] is T.CATEGORICAL
+    assert "kept as text because “1.234” could be either" in issues(csv)["n"]
+    assert cleaned(csv)[0]["n"].tolist() == ["1.234,50", "45.5", "1.234", "980,00", "7.5"]
+
+
+@pytest.mark.parametrize("values", [("45.5", "7.25"), ("1.234,5", "2,5"), ("1.234", "2.500"), ("v1.2", "3,4"), ("1.2.3", "4,5")])
+def test_a_column_with_one_style_or_none_is_not_called_mixed(values):
+    csv = "n;x\n" + "".join(f"{v};a\n" for v in values * 3)
+    assert "point" not in issues(csv).get("n", "")
+
+
+def test_a_chosen_decimal_separator_is_kept_to():
+    assert to_number(text("1.234,50", "45.5"), ",").isna().tolist() == [False, True]
+
+
+def test_excel_dates_next_to_dates_typed_as_text():
+    for values in (("25/12/2026", "2026-12-27", "26/12/2026"), ("2026-12-25", "2026-12-27", "26/12/2026")):
+        assert to_datetime(text(*values)).notna().all()
+    assert to_datetime(text("25/12/2026", "2026-12-27"))[1] == pd.Timestamp("2026-12-27")
+    assert to_datetime(text("13/01/2026", "14/01/2026", "Vigo")).isna().tolist() == [False, False, True]
+
+
+# ---- every line inside quotes
+
+def test_a_file_with_every_line_quoted_is_unwrapped():
+    loaded = load_csv(b'"id;""name"";amount"\n"1;""Ana"";3,5"\n"2;""Pau; Eva"";4,2"\n')
+    assert list(loaded.df.columns) == ["id", "name", "amount"] and loaded.separator == ";"
+    assert loaded.df["name"].tolist() == ["Ana", "Pau; Eva"]
+
+
+@pytest.mark.parametrize("csv", ['"comment"\n"hello, world"\n"one, two, three"\n', '"city"\n"Vigo"\n"Lugo"\n'])
+def test_a_quoted_column_of_text_is_left_alone(csv):
+    assert load_csv(csv.encode()).df.shape == (2, 1)

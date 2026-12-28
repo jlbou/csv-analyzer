@@ -54,10 +54,15 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
             if series.nunique() == 1:
                 issues.append(text("issue.constant", value=series.dropna().iloc[0]))
             if types.get(col) is ColumnType.NUMERIC:
+                if mixed := df.attrs.get("mixed_numbers", {}).get(col):
+                    issues.append(text("issue.mixed_either" if mixed[2] else "issue.mixed", one=mixed[0], other=mixed[1],
+                                       either=mixed[2]))
                 if ambiguous and col in ambiguous:
                     issues.append(comma_or_dot(ambiguous[col]))
                 issues.extend(extreme_values(series))
             elif types.get(col) is ColumnType.CATEGORICAL:
+                if mixed := df.attrs.get("mixed_numbers", {}).get(col):
+                    issues.append(text("issue.mixed_unread", one=mixed[0], other=mixed[1], either=mixed[2]))
                 issues.extend(written_in_several_ways(series))
 
         if issues:

@@ -2,6 +2,14 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## 0.8.0 — 2026-12-28
+
+Columns that several people have written in.
+
+- Columns with decimals written both with a comma and with a point ("1.234,50" typed as text next to 45.5, in a sheet several people have touched) are read as numbers and pointed out. If some value could be either ("1.234"), the column stays as text and the checks say why.
+- Dates that Excel holds as dates and others typed as text in the same column are read together.
+- Files with every line inside quotes are read as the table they hold, not as a single column.
+
 ## 0.7.0 — 2026-12-28
 
 CSV Analyzer is now CSV Checkup, the name it already had on PyPI and in the terminal.
