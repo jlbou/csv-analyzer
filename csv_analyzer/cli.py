@@ -140,7 +140,8 @@ def clean(args) -> int:
         return read
     loaded, types, df, _ = read
     options = CleanOptions(types=not args.no_types, blanks=not args.no_blanks,
-                           duplicates=not args.keep_duplicates, empty_columns=not args.keep_empty_columns)
+                           duplicates=not args.keep_duplicates, empty_columns=not args.keep_empty_columns,
+                           total_row=args.remove_total, spelling=args.one_spelling)
     cleaned, summary = clean_data(loaded.df, df, types, options)
     several = loaded.is_spreadsheet and len(loaded.sheets) > 1
     out = Path(args.output) if args.output else \
@@ -163,6 +164,10 @@ def clean(args) -> int:
         print(f"  {column}: {count:,} value{'s' if count > 1 else ''} not read as {kind}, kept as written", file=log)
     if summary.duplicate_rows:
         print(f"  {summary.duplicate_rows:,} duplicated row{'s' if summary.duplicate_rows > 1 else ''} removed", file=log)
+    if summary.total_rows:
+        print("  the total row removed", file=log)
+    if summary.respelled:
+        print(f"  {summary.respelled:,} values changed to their most frequent spelling", file=log)
     if summary.empty_columns:
         print(f"  empty columns removed: {', '.join(summary.empty_columns)}", file=log)
     print(out)  # on stdout alone, so a script can use it
@@ -291,6 +296,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-blanks", action="store_true", help="keep spaces around values and \"-\" or \"?\" cells")
     p.add_argument("--keep-duplicates", action="store_true", help="keep duplicated rows")
     p.add_argument("--keep-empty-columns", action="store_true", help="keep columns without any value")
+    p.add_argument("--remove-total", action="store_true", help="remove the row that adds up the others (\"TOTAL\")")
+    p.add_argument("--one-spelling", action="store_true",
+                   help="write each value one way, the most frequent (barcelona, BARCELONA: Barcelona)")
     p.set_defaults(handler=clean)
 
     p = commands.add_parser("usage", help="(server) daily usage counts from USAGE_LOG")

@@ -10,7 +10,9 @@ import pandas as pd
 from csv_analyzer.i18n import integer, percent, using_language
 from csv_analyzer.utils.analysis import get_summary, guess_focus
 from csv_analyzer.utils.loader import ENCODING_CHOICES, ReadOptions
-from csv_analyzer.utils.quality import format_number, issue_sentences, quality_report
+from csv_analyzer.utils.quality import (
+    MAX_VARIANT_GROUPS, find_total_row, format_number, issue_sentences, quality_report, quoted, spelling_groups,
+)
 from csv_analyzer.utils.types import ColumnType
 from csv_analyzer.utils.chart_helpers import palette, DEFAULT_PALETTE, NEUTRAL, PALETTES, using_palette
 from csv_analyzer.web import charts
@@ -154,8 +156,20 @@ def _page_context(analysis: Analysis, t, changed: dict | None, view: charts.View
         "stats": stats,
         "separator": separator_label(analysis.separator, t) if analysis.separator else None,
         "read_form": read_form(analysis, t),
-        "clean_form": {"duplicates": duplicates, "empty_columns": int(quality["empty"].sum()) if len(quality) else 0},
+        "clean_form": {"duplicates": duplicates, "empty_columns": int(quality["empty"].sum()) if len(quality) else 0,
+                       **_judgement_calls(df, analysis.types, t)},
     }
+
+
+def _judgement_calls(df, types, t) -> dict:
+    """The corrections of the clean download that only the person can decide, in words."""
+    total = find_total_row(df, types)
+    groups = [names for c in df.columns if types.get(c) is ColumnType.CATEGORICAL for names in spelling_groups(df[c])]
+    changes = [f"{quoted(other)} → {quoted(names[0])}" for names in groups for other in names[1:]]
+    more = len(changes) - MAX_VARIANT_GROUPS
+    return {"total_row": total and (t("clean.total_row", label=total[2]) if total[2] else t("clean.total_last")),
+            "spelling": changes and t("clean.spelling", changes=", ".join(changes[:MAX_VARIANT_GROUPS]),
+                                      more=t("issue.and_more", count=integer(more)) if more > 0 else "")}
 
 
 def _card_keys(chosen: dict, t) -> dict:

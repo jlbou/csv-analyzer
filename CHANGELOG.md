@@ -2,8 +2,15 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.5.0 — 2026-12-28
 
+The clean download fixes what the checks point out.
+
+- The clean download can remove the total row and write each value one way (barcelona → Barcelona). Both are off until ticked (`--remove-total`, `--one-spelling`): only you know if they are right.
+- Fixed: phone numbers were read as quantities in columns named in Spanish or Catalan, or with a country code, and the clean CSV dropped their "+" and spaces.
+- Excel's "Unicode text" files (UTF-16) are read.
+- Lines of bare separators below the table no longer count as rows with everything missing.
+- A web page saved with a spreadsheet's name, as some banks export, gets an explanation of what to do.
 - Lines that repeat the header among the data (exports pasted one below another) are left out, and the page and the commands say how many. One of them was enough to read a whole column of amounts as text.
 
 ## 0.4.0 — 2026-12-24

@@ -49,6 +49,7 @@ details.read-again, details.read-again:last-of-type { font-size: 14px; padding: 
 .read-fields select, .read-fields input { min-height: 44px; padding: 8px 12px; font: inherit; color: #14201A;
                                           background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 8px; }
 .read-fields input { width: 8em; }
+.clean-download input[type=checkbox] { flex: none; }
 .clean-download { padding: 20px 24px; background: #FFFFFF; border: 1px solid #C9D6CF; border-radius: 12px; }
 .clean-download h2 { margin: 0 0 4px; font-size: 17px; }
 .clean-download .hint { margin: 0 0 12px; }

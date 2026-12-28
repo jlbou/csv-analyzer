@@ -8,6 +8,7 @@ Keeping both steps separate lets the user correct a wrong guess before the
 conversion happens. No Streamlit here, so it can be reused behind another UI.
 """
 import re
+import unicodedata
 from enum import Enum
 
 import pandas as pd
@@ -43,7 +44,8 @@ DATE_PROBE_SIZE = 1000  # values used to pick which date formats to try on a who
 PROBE_MIN_RATIO = 0.5  # far below the real thresholds: only rules out columns that clearly aren't
 
 # Name tokens that mean "these digits are a code, not a quantity".
-CODE_NAME_TOKENS = {"code", "zip", "postal", "cp", "phone", "tel"}
+CODE_NAME_TOKENS = {"code", "codigo", "codi", "zip", "postal", "cp", "phone", "tel", "telf", "tlf", "telephone",
+                    "telefono", "telefon", "telefonos", "movil", "fax", "ean"}
 ID_NAME_TOKENS = {"id", "uuid", "key"}
 
 # Tried in order; day-first formats go before month-first (European files).
@@ -120,7 +122,7 @@ def infer_column_type(raw: pd.Series, name: str = "", decimal: str | None = None
             # A unique id names a row; a repeated one groups rows, usefully only when the
             # groups are few (store_id, not the thousands of a host_id).
             return ColumnType.IDENTIFIER if looks_unique or distinct > ID_MAX_GROUPS else ColumnType.CATEGORICAL
-        if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values):
+        if tokens & CODE_NAME_TOKENS or _has_leading_zeros(values) or _has_dialling_codes(values):
             return ColumnType.CATEGORICAL
         if _mixes_currencies(values):
             return ColumnType.CATEGORICAL  # euros and dollars can't be added up
@@ -268,6 +270,11 @@ _NUMBER_REWRITES = [(re.compile(pattern, re.IGNORECASE), replacement) for patter
 )]
 
 
+def _has_dialling_codes(values: pd.Series) -> bool:
+    """+34 612 345 678 is a phone number: as a quantity it would lose its +."""
+    return bool(values.str.match(r"^\+\d[\d\s().-]{7,}$").any())
+
+
 def _mixes_currencies(values: pd.Series) -> bool:
     marked = values[values.str.contains("[€$£¥A-Za-z]", regex=True)]
     return len(marked) > 1 and sum(bool(marked.str.contains(p, regex=True).any()) for p in _CURRENCIES) > 1
@@ -382,6 +389,8 @@ def _parse_ratio(parsed: pd.Series) -> float:
 
 
 def name_tokens(name: str) -> set[str]:
+    """The words of a column's name, in lower case and without accents ("Código postal": codigo, postal)."""
+    name = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
     return {t for t in re.split(r"[^a-z0-9]+", name.lower()) if t}
 
 

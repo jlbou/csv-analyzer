@@ -2,6 +2,7 @@
 import pandas as pd
 import pytest
 
+from csv_analyzer.utils.clean import CleanOptions, clean_data
 from csv_analyzer.utils.loader import CSVLoadError, ReadOptions, load_csv
 from csv_analyzer.utils.quality import quality_report
 from csv_analyzer.utils.types import ColumnType as T
@@ -174,3 +175,77 @@ def test_a_value_written_in_several_ways_is_pointed_out():
 def test_people_with_similar_names_are_not_one_value():
     names = [f"Name{i}" for i in range(60)] + ["José", "Jose"]
     assert "name" not in issues("name,n\n" + "".join(f"{name},{i % 7}\n" for i, name in enumerate(names * 2)))
+
+
+# ---- corrections that are only made if asked for
+
+def cleaned(csv, **options):
+    raw = load_csv(csv.encode()).df
+    types = infer_column_types(raw)
+    out, summary = clean_data(raw, apply_types(raw, types)[0], types, CleanOptions(**options))
+    return out, summary
+
+
+def test_the_total_row_is_removed_only_if_asked():
+    csv = INVOICES + "TOTAL;;40,00\n"
+    assert len(cleaned(csv)[0]) == 5
+    out, summary = cleaned(csv, total_row=True)
+    assert out["invoice"].tolist() == ["F1", "F2", "F3", "F4"] and summary.total_rows == 1
+    out, summary = cleaned(INVOICES, total_row=True)
+    assert len(out) == 4 and summary.total_rows == 0
+
+
+def test_each_value_is_written_one_way_only_if_asked():
+    csv = "city,n\nBarcelona,1\nBarcelona,2\nbarcelona ,3\nVigo,5\n"
+    assert "barcelona" in cleaned(csv)[0]["city"].tolist()
+    out, summary = cleaned(csv, spelling=True)
+    assert out["city"].tolist() == ["Barcelona"] * 3 + ["Vigo"] and summary.respelled == 1
+    # rows that were only different in that are duplicates now
+    assert len(cleaned("city,n\nVigo,1\nVigo,2\nvigo,1\n", spelling=True)[0]) == 2
+
+
+def test_the_page_offers_them_unticked_and_the_download_obeys(tmp_path):
+    from csv_analyzer.web.app import create_app
+    from csv_analyzer.web.store import AnalysisStore
+    from fastapi.testclient import TestClient
+    store = AnalysisStore(tmp_path)
+    analysis = store.add_upload(b"city,n\nVigo,1\nVigo,2\nvigo,3\nLugo,4\nTotal,10\n", "x.csv")
+    store.process(analysis)
+    with TestClient(create_app(store)) as client:
+        page = client.get(f"/es/app/a/{analysis}").text
+        assert '<input type="checkbox" name="total_row" value="1"> Quitar la fila «Total»' in page
+        assert "«vigo» → «Vigo»" in page
+        link = f"/app/a/{analysis}/clean?sent=1&types=1&blanks=1"
+        assert "Total" in client.get(link).text and "vigo" in client.get(link).text
+        both = client.get(link + "&total_row=1&spelling=1").text
+        assert "Total" not in both and "vigo" not in both
+
+
+# ---- files that were read wrongly
+
+@pytest.mark.parametrize("name, values", [
+    ("Teléfono", ("612 345 678", "699112233")), ("telefono", ("612345678", "655443322")),
+    ("contacto", ("+34 612 345 678", "+34 699 112 233")), ("Código", ("1001", "1002"))])
+def test_phones_and_codes_are_not_quantities(name, values):
+    assert infer_column_type(text(*values), name) is T.CATEGORICAL
+
+
+def test_a_signed_quantity_is_still_a_number():
+    assert infer_column_type(text("+5", "-3", "+12.5"), "change") is T.NUMERIC
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])
+def test_excel_unicode_text_is_read(encoding):
+    data = "Ciudad\tVentas\nMálaga\t1.200,50\nÁvila\t300,10\n".encode(encoding)
+    loaded = load_csv(data if encoding == "utf-16" else b"\xfe\xff" + data)
+    assert loaded.separator == "\t" and loaded.encoding == "utf-16"
+    assert loaded.df["Ciudad"].tolist() == ["Málaga", "Ávila"]
+
+
+def test_separators_left_below_the_table_are_not_rows():
+    assert len(load_csv(b"id,name,\n1,Ana,\n2,,\n,,\n,,\n").df) == 2
+
+
+def test_a_web_page_with_a_spreadsheet_s_name_is_explained():
+    with pytest.raises(CSVLoadError, match="web page"):
+        load_csv(b"\n<html><body><table><tr><td>1</td></tr></table></body></html>")

@@ -39,6 +39,8 @@ MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB, once decompressed
 GZIP_MAGIC = b"\x1f\x8b"
 ZIP_MAGIC = b"PK\x03\x04"                          # .xlsx and .ods are zip files of XML
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"     # .xls (and password-protected .xlsx)
+UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
+WEB_PAGE_STARTS = (b"<html", b"<!doctype html", b"<table", b"<head", b"<meta", b"<style", b"<?xml")
 SPREADSHEET_SUFFIXES = (".xlsx", ".xls", ".ods")
 TEXT_SUFFIXES = (".csv", ".tsv", ".txt")
 # The XML inside a spreadsheet is several times larger than the same table as CSV; past
@@ -152,6 +154,16 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
     if not raw.strip():
         raise CSVLoadError(text("load.empty"))
 
+    if raw[:1024].removeprefix(b"\xef\xbb\xbf").lstrip().lower().startswith(WEB_PAGE_STARTS):
+        raise CSVLoadError(text("load.web_page"))
+
+    # Excel's "Unicode text" is UTF-16: read from here on as UTF-8, and named as what it was.
+    original_encoding = None
+    if raw[:2] in UTF16_MARKS and not options.encoding:
+        try:
+            raw, original_encoding = raw.decode("utf-16").encode("utf-8"), "utf-16"
+        except UnicodeDecodeError:
+            pass
     encoding = options.encoding or _detect_encoding(raw)
     skip = (options.header_row or 1) - 1
     if options.separator:
@@ -178,11 +190,11 @@ def load_csv(source, max_bytes: int = MAX_FILE_BYTES, sheet: str | None = None,
     except UnicodeError as e:  # only an encoding the person chose can fail like this
         raise CSVLoadError(text("load.wrong_encoding", encoding=encoding)) from e
 
-    df, repeated = _without_repeated_headers(df)
+    df, repeated = _without_repeated_headers(_without_empty_end(df))
     if df.empty:
         raise CSVLoadError(text("load.no_rows"))
 
-    return LoadedCSV(df=df, encoding=encoding, separator=separator, header_row=skip + 1, repeated_headers=repeated)
+    return LoadedCSV(df=df, encoding=original_encoding or encoding, separator=separator, header_row=skip + 1, repeated_headers=repeated)
 
 
 # --------------------------------------------------------------------------- spreadsheets
@@ -310,6 +322,14 @@ def _cell_text(value) -> str:
 
 
 # --------------------------------------------------------------------------- helpers
+
+def _without_empty_end(df: pd.DataFrame) -> pd.DataFrame:
+    """Without the lines of bare separators (",,,") that Excel leaves below the table."""
+    if df.shape[1] < 2 or df.empty or not df.iloc[-1].isna().all():
+        return df
+    filled = df.notna().any(axis=1).to_numpy().nonzero()[0]
+    return df.iloc[:filled[-1] + 1 if len(filled) else 0]
+
 
 def _without_repeated_headers(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     """Exports pasted one below another (or printed by pages) repeat the header among the data,

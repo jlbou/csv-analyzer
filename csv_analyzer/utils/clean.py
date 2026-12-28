@@ -13,6 +13,12 @@ Every correction can be switched off, and none of them loses a value the file ha
 - duplicates: rows identical to an earlier one removed, the first kept.
 - empty_columns: columns without a single value removed.
 
+Two more are off unless asked for, because only the person knows if they are right:
+
+- total_row: the row that adds up the others ("TOTAL") removed.
+- spelling: a value written in several ways ("Barcelona", "barcelona") written always as the
+  most frequent one.
+
 The output is text, written as UTF-8 with a byte order mark (so Excel shows accents),
 comma-separated, with a header row.
 """
@@ -23,6 +29,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from csv_analyzer.utils.quality import find_total_row, spelling_groups
 from csv_analyzer.utils.types import NO_VALUE, ColumnType, plain_number_text
 
 BOOLEAN_TRUE = {"true", "yes", "sí", "si", "y", "t"}
@@ -35,6 +42,8 @@ class CleanOptions:
     blanks: bool = True
     duplicates: bool = True
     empty_columns: bool = True
+    total_row: bool = False
+    spelling: bool = False
 
 
 @dataclass
@@ -46,6 +55,8 @@ class CleanSummary:
     kept_as_text: dict[str, int] = field(default_factory=dict)  # per column: values not of its type, kept
     duplicate_rows: int = 0
     empty_columns: list[str] = field(default_factory=list)
+    total_rows: int = 0
+    respelled: int = 0              # values changed to the most frequent spelling
 
 
 def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnType],
@@ -56,6 +67,10 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
     the analysis's types (the page's, if the person changed some).
     """
     summary = CleanSummary()
+    if options.total_row and (total := find_total_row(typed, types)):
+        others = [i for i in range(len(raw)) if i != total[1]]
+        raw, typed = (table.iloc[others].reset_index(drop=True) for table in (raw, typed))
+        summary.total_rows = 1
     out = pd.DataFrame(index=raw.index)
     same_number = {}  # numeric columns with 11.10 and 11.1 alike, to compare rows
     for column in raw.columns:
@@ -66,6 +81,8 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
             no_value = stripped.str.lower().isin(NO_VALUE).fillna(False)
             summary.emptied += int(no_value.sum())
             text = stripped.mask(no_value | (stripped == ""))
+        if options.spelling and column in typed.columns and types.get(column) == ColumnType.CATEGORICAL:
+            text = _one_spelling(text, typed[column], summary)
         if options.types and column in typed.columns:
             text = _with_types(text, typed[column], ColumnType(types.get(column, ColumnType.CATEGORICAL)),
                                str(column), summary)
@@ -82,6 +99,15 @@ def clean_data(raw: pd.DataFrame, typed: pd.DataFrame, types: dict[str, ColumnTy
         summary.duplicate_rows = int(repeated.sum())
         out = out[~repeated]
     return out.reset_index(drop=True), summary
+
+
+def _one_spelling(text: pd.Series, typed: pd.Series, summary: CleanSummary) -> pd.Series:
+    usual = {other: names[0] for names in spelling_groups(typed) for other in names[1:]}
+    if not usual:
+        return text
+    changed = text.str.strip().map(usual).astype("string")  # <NA> where nothing changes
+    summary.respelled += int(changed.notna().sum())
+    return changed.fillna(text)
 
 
 def _with_types(text: pd.Series, typed: pd.Series, column_type: ColumnType, name: str,

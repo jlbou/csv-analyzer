@@ -181,6 +181,12 @@
         {% if clean_form.empty_columns %}
         <label><input type="checkbox" name="empty_columns" value="1" checked> {% if clean_form.empty_columns == 1 %}{{ t("clean.empty_columns_one") }}{% else %}{{ t("clean.empty_columns", count=clean_form.empty_columns) }}{% endif %}</label>
         {% endif %}
+        {% if clean_form.total_row %}
+        <label><input type="checkbox" name="total_row" value="1"> {{ clean_form.total_row }}</label>
+        {% endif %}
+        {% if clean_form.spelling %}
+        <label><input type="checkbox" name="spelling" value="1"> {{ clean_form.spelling }}</label>
+        {% endif %}
         <button class="btn btn-light" type="submit">{{ t("clean.submit") }}</button>
       </form>
     </section>

@@ -46,7 +46,7 @@ The analyzer listens only on your computer (`127.0.0.1`, port 8765 or the next f
 csv-checkup report sales.csv --focus total --group region --agg sum --palette teal -o reports/sales.html
 ```
 
-`clean` applies every correction the analyzer's download offers; `--no-types`, `--no-blanks`, `--keep-duplicates` and `--keep-empty-columns` switch them off. Both commands take the same read options when a guess is wrong: `--sheet`, `--sep`, `--encoding`, `--header-row` and `--decimal`:
+`clean` applies every correction the analyzer's download offers; `--no-types`, `--no-blanks`, `--keep-duplicates` and `--keep-empty-columns` switch them off. Two more are only made if you ask: `--remove-total` (the row that adds up the others) and `--one-spelling` (Barcelona, barcelona: the most frequent one). Both commands take the same read options when a guess is wrong: `--sheet`, `--sep`, `--encoding`, `--header-row` and `--decimal`:
 
 ```bash
 csv-checkup clean export.csv --header-row 3 --decimal . --keep-duplicates

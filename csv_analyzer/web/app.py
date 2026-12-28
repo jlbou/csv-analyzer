@@ -46,7 +46,7 @@ from csv_analyzer.web.charts import View
 from csv_analyzer.web.views import change_message, page_context, progress_context, read_options_from, section_context
 
 log = logging.getLogger("uvicorn.error")  # shown by `docker logs`
-CLEAN_FIELDS = ("types", "blanks", "duplicates", "empty_columns")
+CLEAN_FIELDS = ("types", "blanks", "duplicates", "empty_columns", "total_row", "spelling")
 
 
 

@@ -72,8 +72,17 @@ def quality_report(df: pd.DataFrame, types: dict[str, ColumnType],
 
 
 def total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str, str] | None:
-    """(column, what to say) when a row is the total of the others, as accounting exports end:
-    left in, every sum counts everything twice.
+    """(column, what to say) when a row is the total of the others."""
+    found = find_total_row(df, types)
+    if found is None:
+        return None
+    column, _, label = found
+    return column, text("issue.total_row", label=label) if label else text("issue.total_last")
+
+
+def find_total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str, int, str | None] | None:
+    """(column, position, label) of a row that is the total of the others, as accounting
+    exports end: left in, every sum counts everything twice.
 
     Known by its label ("TOTAL", in the last row or beside a value that is the sum of the rest)
     or, when the label was in a column of numbers and got lost, by a last row with gaps whose
@@ -93,11 +102,11 @@ def total_row(df: pd.DataFrame, types: dict[str, ColumnType]) -> tuple[str, str]
             continue
         with_value = [c for c in numeric if pd.notna(df[c].iloc[found[0]])]
         if with_value and (found[0] == last or any(_is_sum_of_the_rest(df[c], found[0]) for c in with_value)):
-            return col, text("issue.total_row", label=labels.iloc[found[0]].strip())
+            return col, int(found[0]), labels.iloc[found[0]].strip()
     if df.iloc[last].isna().any():
         for col in numeric:
             if _is_sum_of_the_rest(df[col], last):
-                return col, text("issue.total_last")
+                return col, last, None
     return None
 
 
@@ -111,7 +120,18 @@ def _is_sum_of_the_rest(series: pd.Series, position: int) -> bool:
 
 
 def written_in_several_ways(series: pd.Series) -> list[str]:
-    """"Barcelona", "barcelona" and "BARCELONA": one value to a person, three to every count.
+    several = spelling_groups(series)
+    if not several:
+        return []
+    shown = ", ".join(" / ".join(quoted(name) for name in names[:3]) for names in several[:MAX_VARIANT_GROUPS])
+    more = len(several) - MAX_VARIANT_GROUPS
+    return [text("issue.variants", names=shown, more=text("issue.and_more", count=integer(more)) if more > 0 else "")]
+
+
+def spelling_groups(series: pd.Series) -> list[list[str]]:
+    """The values written in more than one way, each as its spellings, the most frequent first.
+
+    "Barcelona", "barcelona" and "BARCELONA": one value to a person, three to every count.
 
     Only where values are shared by many rows, as categories are. In a list of people, "José"
     and "Jose" are two of them, and dozens of such pairs would bury what matters.
@@ -122,15 +142,10 @@ def written_in_several_ways(series: pd.Series) -> list[str]:
     groups: dict[str, list[str]] = {}
     for value in counts.index:  # most frequent first
         groups.setdefault(_same_value(value), []).append(value)
-    several = [names for names in groups.values() if len(names) > 1]
-    if not several:
-        return []
-    shown = ", ".join(" / ".join(_quoted(name) for name in names[:3]) for names in several[:MAX_VARIANT_GROUPS])
-    more = len(several) - MAX_VARIANT_GROUPS
-    return [text("issue.variants", names=shown, more=text("issue.and_more", count=integer(more)) if more > 0 else "")]
+    return [names for names in groups.values() if len(names) > 1]
 
 
-def _quoted(name: str) -> str:
+def quoted(name: str) -> str:
     # A web page shows two spaces as one, and then both ways would look the same.
     return text("issue.quoted", name=name.replace("  ", " \u00a0"))
 
