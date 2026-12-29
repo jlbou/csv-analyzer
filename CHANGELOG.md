@@ -2,6 +2,10 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- Server: `visits` and `usage` leave out scanners that load pages like a browser but also try addresses that don't exist.
+
 ## 0.8.0 — 2026-12-28
 
 Columns that several people have written in.

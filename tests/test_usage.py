@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 
 from csv_analyzer.utils.usage import log_event, summarize
 
@@ -35,7 +36,7 @@ def test_summary_per_day():
     ]
     days = summarize(lines)
     assert days[0] == {"day": "2026-12-14", "sessions": 2, "uploads": 2, "uploads_es": 0, "samples": 0, "failed": 0, "reports": 1, "cleans": 0,
-                       "shares": 0, "median_rows": 200, "median_mb": 2.0, "own": 0}
+                       "shares": 0, "median_rows": 200, "median_mb": 2.0, "bots": 0, "own": 0}
     assert days[1]["failed"] == 1 and days[1]["uploads"] == 0
 
 
@@ -71,3 +72,36 @@ def test_the_example_is_not_counted_as_an_upload(tmp_path):
     log_event("upload", "s2", rows=10, columns=2, size_bytes=1000, path=str(log))
     day = summarize(log.read_text(encoding="utf-8").splitlines())[0]
     assert (day["samples"], day["uploads"], day["median_rows"], day["sessions"]) == (1, 1, 10, 2)
+
+
+def test_bots_are_left_out_of_every_count():
+    def event(clock, kind, session, **more):
+        return json.dumps({"ts": f"2026-12-14T{clock}+00:00", "event": kind, "session": session, "lang": "en", **more})
+
+    def mark(clock, kind, lang="en"):
+        end = datetime.fromisoformat(f"2026-12-14T{clock}+00:00").timestamp()
+        return {"from": end - 0.2, "to": end, "kind": kind, "lang": lang}
+
+    lines = [event("10:00:00", "visit", "bot1"), event("10:00:03", "upload", "bot2", sample=True, rows=500, columns=19),
+             event("10:00:05", "report", "bot2", rows=500, columns=19),
+             event("10:00:04", "upload", "person", rows=8, columns=3), event("12:00:00", "visit", "person2"),
+             event("10:00:00", "visit", "mine", own=True)]
+    marks = [mark("10:00:00.4", "visit"), mark("10:00:01", "sample"), mark("12:00:00", "visit", "es"), mark("15:00:00", "visit")]
+    day = summarize(lines, marks)[0]
+    assert (day["sessions"], day["uploads"], day["samples"], day["reports"]) == (2, 1, 0, 0)
+    assert day["bots"] == 2 and day["own"] == 1
+    assert summarize(lines)[0]["samples"] == 1 and summarize(lines)[0]["bots"] == 0
+
+
+def test_the_table_reads_the_bots_file(tmp_path, monkeypatch, capsys):
+    from csv_analyzer.utils.usage import main
+    log = tmp_path / "usage.jsonl"
+    log.write_text('{"ts": "2026-12-14T10:00:00+00:00", "event": "visit", "session": "a"}\n', encoding="utf-8")
+    bots = tmp_path / "bots.jsonl"
+    monkeypatch.setenv("BOT_REQUESTS", str(bots))
+    main(["usage", str(log)])                                   # no file yet: everything counts
+    assert capsys.readouterr().out.split()[-12:][0] == "1"
+    start = datetime(2026, 12, 14, 10, tzinfo=timezone.utc).timestamp()
+    bots.write_text(json.dumps({"from": start, "to": start, "kind": "visit", "lang": "en"}) + "\n", encoding="utf-8")
+    main(["usage", str(log)])
+    assert capsys.readouterr().out.split()[-12:] == ["0"] * 10 + ["1", "0"]

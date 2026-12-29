@@ -29,7 +29,7 @@ def test_counts_people_pages_uploads_and_bots_apart(tmp_path):
         entry("/static/style.css?v=1"),                       # a file the page loads: not a page
         entry("/app/"), entry("/privacy", ip="10.0.0.0"),          # 10.0.0.0 loads no page files: a bot
         entry("/upload", method="POST", status=303),
-        entry("/", agent="Googlebot/2.1"), entry("/.env", agent=BROWSER, status=404),  # bot, probe
+        entry("/", agent="Googlebot/2.1"), entry("/.env", ip="45.1.1.0", status=404),  # bot, probe
         entry("/", day=1),                                    # too old for 7 days
         "not json",
     ]
@@ -139,3 +139,52 @@ def test_only_the_sites_own_pages_are_pages():
         "/sellers.json", "/manifest.json", "/humans.txt", "/appendix", "/es/whatever")]     # not
     summary = visits.summarize(lines, days=7, now=NOW)
     assert set(summary["pages"]) == {"/", "/es/", "/privacy", "/es/privacy", "/app/", "/es/app/a/…", "/beta/"}
+
+
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+
+
+def scanner(ip="34.97.253.0", agent=MAC):
+    """Loads the page as a browser does, then looks for configuration files."""
+    return [entry(p, ip=ip, agent=agent) for p in ("/", "/static/style.css", "/app/", "/privacy")] + [
+        entry(p, ip=ip, agent=agent, status=404) for p in ("/docker-compose.yml", "/env.js", "/app/config.json")]
+
+
+def test_scanners_that_load_the_page_files_are_bots():
+    person = [entry("/"), entry("/static/style.css"), entry("/favicon.ico", status=404), entry("/missing", status=404),
+              entry("/static/landing.js.map", status=404), entry("/app/a/gone", status=404),
+              entry("/app/a/gone/part", status=404)]
+    audit = [entry("/", ip="2.10.42.0", agent="AuditSentinel/1.0 (authorized security self-audit)"),
+             entry("/static/style.css", ip="2.10.42.0", agent="AuditSentinel/1.0 (authorized security self-audit)")]
+    hidden = [entry(p, ip="9.9.9.0", status=s) for p, s in (("/", 200), ("/static/style.css", 200), ("/.env", 404))]
+    summary = visits.summarize(person + scanner() + audit + hidden, days=7, now=NOW)
+    day = summary["days"][NOW.date()]
+    assert len(day["visitors"]) == 1 and day["pages"] == 1 and day["errors"] == 5     # the person's
+    assert summary["pages"] == {"/": 1} and day["bots"] == 6 + 2 + 2
+
+
+def test_the_server_failing_is_an_error_whoever_got_it():
+    day = visits.summarize(scanner() + [entry("/app/", ip="34.97.253.0", agent=MAC, status=502)], days=7, now=NOW)["days"][NOW.date()]
+    assert day["errors"] == 1 and len(day["visitors"]) == 0
+
+
+def test_someone_who_uploads_is_a_person_even_with_the_page_files_cached():
+    day = visits.summarize([entry("/app/"), entry("/app/analyses", method="POST", status=303)], days=7, now=NOW)["days"][NOW.date()]
+    assert day["uploads"] == 1 and len(day["visitors"]) == 1 and day["bots"] == 0
+
+
+def test_bots_are_noted_without_addresses_and_old_days_are_kept(tmp_path):
+    path = tmp_path / "bots.jsonl"
+    person = [entry("/app/", ip="1.1.1.0"), entry("/static/style.css", ip="1.1.1.0")]
+    sample = entry("/es/app/sample", ip="34.97.253.0", agent=MAC, method="POST", status=303)
+    visits.mark_bots(path, scanner() + person + [sample, entry("/app/", ip="5.5.5.0")], own={"5.5.5.0"})
+    marks = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert sorted((m["kind"], m["lang"]) for m in marks) == [("sample", "es"), ("visit", "en")]
+    assert set(marks[0]) == {"from", "to", "kind", "lang"}
+    visits.mark_bots(path, scanner() + person + [sample])                          # again: nothing twice
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2
+    later = [entry("/app/", day=16, agent="Googlebot/2.1")]                        # the 14th is no longer in the log
+    visits.mark_bots(path, later)
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 3
+    visits.mark_bots(path, [])                                                     # an empty log changes nothing
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 3

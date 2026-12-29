@@ -13,6 +13,10 @@ Your own use: when the visitor's address is in one of the networks listed in the
 by OWN_NETWORKS (the one deploy/visits.py --add-me writes), the event gets "own": true and
 is counted in its own column. The address itself is never written: only that flag.
 
+Bots: the analyzer only sees what is under /app, too little to tell a scanner from a person, so
+deploy/visits.py works it out from the web server's log and writes when they came (times, no
+addresses) to the file named by BOT_REQUESTS. The summary leaves out one event for each.
+
 Logging must never break the app: every error here is swallowed.
 """
 import ipaddress
@@ -25,6 +29,8 @@ from statistics import median
 
 ENV_VAR = "USAGE_LOG"
 OWN_ENV_VAR = "OWN_NETWORKS"
+BOTS_ENV_VAR = "BOT_REQUESTS"
+PROCESSING = 120    # seconds an upload may take to be read, and so to be logged
 EVENTS = ("visit", "upload", "upload_error", "report", "clean", "share_created", "share_deleted")
 
 
@@ -73,20 +79,50 @@ def log_event(kind: str, session: str, rows: int | None = None, columns: int | N
         pass
 
 
-def summarize(lines) -> list[dict]:
-    """Per day: sessions, uploads (and how many in Spanish), times the example was opened, failed uploads, reports, clean
-    downloads, share links,
-    median rows and MB of uploads; your own events only in the "own" count."""
-    days: dict[str, dict] = defaultdict(lambda: {"sessions": set(), "events": Counter(), "rows": [], "mb": [],
-                                                 "uploads_es": 0, "own": 0})
+def bot_sessions(events: list[dict], bots: list[dict]) -> set[str]:
+    """The sessions that were bots: for each time in bots, the first event of that kind and language
+    from then on. Someone who came in the same second may be taken for the bot: the count is the same."""
+    waiting = defaultdict(list)
+    for event in events:
+        kind = "sample" if event.get("sample") else {"upload_error": "upload"}.get(event["event"], event["event"])
+        if not event.get("own") and kind in ("visit", "sample", "upload"):
+            waiting[kind, event.get("lang", "en")].append((datetime.fromisoformat(event["ts"]).timestamp(), event["session"]))
+    found = set()
+    for bot in sorted(bots, key=lambda b: b["from"]):
+        queue = waiting[bot["kind"], bot["lang"]]
+        last = bot["to"] + (1 if bot["kind"] == "visit" else PROCESSING)
+        match = next((e for e in queue if bot["from"] - 1 <= e[0] <= last), None)   # -1: ts has whole seconds
+        if match:
+            queue.remove(match)
+            found.add(match[1])
+    return found
+
+
+def read_jsonl(lines) -> list[dict]:
+    rows = []
     for line in lines:
         try:
-            event = json.loads(line)
+            rows.append(json.loads(line))
         except json.JSONDecodeError:
             continue
+    return rows
+
+
+def summarize(lines, bots: list[dict] = ()) -> list[dict]:
+    """Per day: sessions, uploads (and how many in Spanish), times the example was opened, failed uploads, reports, clean
+    downloads, share links,
+    median rows and MB of uploads; bots and your own events only in the "bots" and "own" counts."""
+    days: dict[str, dict] = defaultdict(lambda: {"sessions": set(), "events": Counter(), "rows": [], "mb": [],
+                                                 "uploads_es": 0, "own": 0, "bots": set()})
+    events = read_jsonl(lines)
+    robots = bot_sessions(events, bots) if bots else set()
+    for event in events:
         day = days[event["ts"][:10]]
         if event.get("own"):
             day["own"] += 1
+            continue
+        if event["session"] in robots:
+            day["bots"].add(event["session"])
             continue
         day["sessions"].add(event["session"])
         if event.get("sample"):
@@ -109,6 +145,7 @@ def summarize(lines) -> list[dict]:
         "shares": v["events"]["share_created"],
         "median_rows": int(median(v["rows"])) if v["rows"] else 0,
         "median_mb": round(median(v["mb"]), 2) if v["mb"] else 0,
+        "bots": len(v["bots"]),
         "own": v["own"],
     } for d, v in sorted(days.items())]
 
@@ -119,10 +156,15 @@ def main(argv: list[str]) -> None:
     if not path or not os.path.exists(path):
         print("No usage log yet.")
         return
+    try:
+        with open(os.environ.get(BOTS_ENV_VAR) or os.devnull, encoding="utf-8") as f:
+            bots = read_jsonl(f)
+    except OSError:
+        bots = []
     with open(path, encoding="utf-8") as f:
-        rows = summarize(f)
+        rows = summarize(f, bots)
     header = ["day", "sessions", "uploads", "uploads_es", "samples", "failed", "reports", "cleans", "shares", "median_rows",
-              "median_mb", "own"]
+              "median_mb", "bots", "own"]
     print("  ".join(f"{h:>11}" for h in header))
     for row in rows:
         print("  ".join(f"{row[h]!s:>11}" for h in header))

@@ -25,6 +25,7 @@ sudo docker run --rm -v "$DATA/site:/out" "$IMAGE" python -m csv_analyzer.websit
 sudo docker rm -f csv-web 2>/dev/null || true
 
 # Your networks (deploy/visits.py --add-me), read-only: usage events from them get "own".
+# And when bots came (written by visits.py), which the usage summary leaves out.
 sudo install -d -m 755 /var/lib/csv-visits
 
 # The analyzer at /app (web/). Its /tmp is memory too: nothing a visitor sends touches the disk.
@@ -33,7 +34,7 @@ sudo docker run -d --name csv-web --restart unless-stopped \
   --tmpfs /tmp:size=64m,mode=1777 \
   -e ANALYSES_DIR=/analyses -v csv-analyses:/analyses \
   -e USAGE_LOG=/data/usage.jsonl -e SHARES_DIR=/data/shares -v "$DATA:/data" \
-  -e OWN_NETWORKS=/own/own-networks.txt -v /var/lib/csv-visits:/own:ro \
+  -e OWN_NETWORKS=/own/own-networks.txt -e BOT_REQUESTS=/own/bot-requests.jsonl -v /var/lib/csv-visits:/own:ro \
   "$IMAGE"
 
 sudo docker exec caddy caddy validate --config /etc/caddy/Caddyfile

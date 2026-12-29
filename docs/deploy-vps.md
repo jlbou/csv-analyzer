@@ -180,7 +180,9 @@ Two sources, both without cookies:
 - **Visits as plain text** (`deploy/visits.py`, standard library only): per day, visitors, pages,
   uploads, errors and bots, then the most visited pages and the sites people come from. A visitor
   is a browser that also loaded the page's own files (`/static/…`) that day; scripts from cloud
-  servers that pose as browsers ask for pages only, and count as bots:
+  servers that pose as browsers ask for pages only, and count as bots. So does anyone who asks
+  for a hidden file or for three addresses that don't exist, whatever else they load. "Errors"
+  are people's, plus every 5xx:
 
   ```bash
   sudo python3 /opt/csv-analyser/deploy/visits.py --days 7
@@ -205,10 +207,15 @@ Two sources, both without cookies:
   `own` column instead of with everyone's. Events from before a network was marked stay as
   they were: the log has no address to check them against.
 
+`stats` leaves bots out too, in a `bots` column. The analyzer can't recognize them, so
+`visits.py` notes when they opened it (`/var/lib/csv-visits/bot-requests.jsonl`: times, no
+addresses) and `stats` does that first. Run either once a month at least: Caddy deletes its log
+after 30 days, and days never noted can't be cleaned afterwards.
+
 Shortcuts on the server, added once to `~/.bashrc`:
 
 ```bash
-stats()  { sudo docker exec csv-web csv-analyzer usage "$@"; }
+stats()  { sudo python3 /opt/csv-analyser/deploy/visits.py --mark-bots; sudo docker exec csv-web csv-analyzer usage "$@"; }
 visits() { sudo python3 /opt/csv-analyser/deploy/visits.py "$@"; }
 ```
 
