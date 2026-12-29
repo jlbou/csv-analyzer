@@ -136,6 +136,51 @@ s.jlbou.dev {
 	}
 }
 
+# VideoTour IA (github.com/jlbou/videotour-ia): static files, built and committed in that
+# repository's public/ and mounted from /opt/videotour-ia (docs/deploy-vps.md).
+videotour.jlbou.dev {
+	encode zstd gzip
+	log {
+		output file /var/log/caddy/videotour.log {
+			roll_size 10MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format filter {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			wrap json
+		}
+	}
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+	}
+	header /static/* Cache-Control "public, max-age=86400"
+
+	# The questions had their own page on the first version of the site.
+	redir /faq /#preguntas 301
+	redir /ca /ca/ 308
+	redir /en /en/ 308
+
+	root * /srv/videotour/public
+	try_files {path} {path}.html
+	file_server
+
+	handle_errors 404 {
+		root * /srv/videotour/public
+		header Cache-Control "no-store"
+		@catalan path /ca/*
+		rewrite @catalan /ca/404.html
+		@english path /en/*
+		rewrite @english /en/404.html
+		@spanish not path /ca/* /en/*
+		rewrite @spanish /404.html
+		file_server
+	}
+}
+
 # Until there is a main site, the bare domain leads to the app (302: temporary, so
 # browsers don't remember it).
 jlbou.dev, www.jlbou.dev {

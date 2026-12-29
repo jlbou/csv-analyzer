@@ -10,6 +10,7 @@ browser ──https──▶ Caddy (:443, certificates from Let's Encrypt)
                      │    ├─ /         product site (static files built from website/)
                      │    ├─ /app/     analyzer container csv-web (127.0.0.1:8082, web/) ── tmpfs csv-analyses
                      │    └─ /privacy  static page
+                     ├─ videotour.jlbou.dev ──▶ static files of another repository (/opt/videotour-ia)
                      ├─ s.jlbou.dev   ──▶ shared reports (files the app wrote, served as-is)
                      └─ jlbou.dev     ──▶ 302 to csv.jlbou.dev
 ```
@@ -78,14 +79,14 @@ so its last two lines fail; that is expected (step 3 starts it).
 
 ## 3. Domain and HTTPS
 
-1. DNS (Cloudflare): `A` records for `csv`, `s`, `@` and `www` → the server's IP, proxy status
+1. DNS (Cloudflare): `A` records for `csv`, `s`, `videotour`, `@` and `www` → the server's IP, proxy status
    **DNS only** (with the proxy on, Cloudflare answers with its own addresses and Caddy can't
    get certificates the simple way).
 2. Caddy, configured by `deploy/caddy/Caddyfile`, gets and renews the certificates by itself:
 
 ```bash
 sudo mkdir -p /var/log/caddy
-sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/csv-analyser/deploy/caddy:/etc/caddy:ro -v /var/lib/csv-analyser/site:/srv/site:ro -v /var/lib/csv-analyser/shares/public:/srv/shares:ro -v caddy_data:/data -v caddy_config:/config -v /var/log/caddy:/var/log/caddy caddy:2
+sudo docker run -d --name caddy --restart unless-stopped --network host -v /opt/csv-analyser/deploy/caddy:/etc/caddy:ro -v /var/lib/csv-analyser/site:/srv/site:ro -v /var/lib/csv-analyser/shares/public:/srv/shares:ro -v /opt/videotour-ia:/srv/videotour:ro -v caddy_data:/data -v caddy_config:/config -v /var/log/caddy:/var/log/caddy caddy:2
 ```
 
 What the Caddyfile does:
@@ -99,6 +100,9 @@ What the Caddyfile does:
   `noindex`, `Referrer-Policy: no-referrer` (the link's address never reaches the map tile
   server) and a Content-Security-Policy that only allows the report's own inline code (with `eval`,
   which Vega needs to draw charts) and the map tiles. Missing or expired links show `static/expired.html`.
+- `videotour.jlbou.dev`: VideoTour IA, plain files from its own repository, already built there.
+  Update it with `git -C /opt/videotour-ia pull`; Caddy needs no reload. Its visits:
+  `visits --site videotour`.
 - `jlbou.dev` and `www`: a temporary (302) redirect to the app until there is a main site.
 
 After changing the Caddyfile (`git pull`), apply it without downtime:

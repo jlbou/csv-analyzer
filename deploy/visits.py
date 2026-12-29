@@ -2,6 +2,7 @@
 
     sudo python3 /opt/csv-analyser/deploy/visits.py            # last 7 days
     sudo python3 /opt/csv-analyser/deploy/visits.py --days 30
+    sudo python3 /opt/csv-analyser/deploy/visits.py --site videotour
     sudo python3 /opt/csv-analyser/deploy/visits.py --add-me "${SSH_CLIENT%% *}"
 
 Only the standard library: it runs with the server's own python3, outside Docker.
@@ -73,9 +74,9 @@ def is_bot_agent(agent: str) -> bool:
     return not agent.startswith("Mozilla/") or bool(BOT.search(agent))
 
 
-def read_lines(log_dir: Path):
+def read_lines(log_dir: Path, site: str = "csv"):
     """The current log and the rolled ones (Caddy may gzip those)."""
-    for path in sorted(log_dir.glob("csv*.log*")):
+    for path in sorted(log_dir.glob(f"{site}*.log*")):
         opener = gzip.open if path.suffix == ".gz" else open
         try:
             with opener(path, "rt", encoding="utf-8", errors="replace") as f:
@@ -298,9 +299,11 @@ def main():
     parser.add_argument("--bots-file", type=Path, default=BOTS_FILE)
     parser.add_argument("--mark-bots", action="store_true", help="only note when bots opened the analyzer, for `stats`")
     parser.add_argument("--networks", action="store_true", help="the busiest networks, to find your own")
+    parser.add_argument("--site", choices=["csv", "videotour"], default="csv",
+                        help="which site: csv.jlbou.dev (default) or videotour.jlbou.dev")
     args = parser.parse_args()
     if args.networks:
-        print(render_networks(networks(read_lines(args.log_dir), max(args.days, 1), read_own(args.own_file))))
+        print(render_networks(networks(read_lines(args.log_dir, args.site), max(args.days, 1), read_own(args.own_file))))
         return
     if args.add_me is not None:
         try:
@@ -311,6 +314,9 @@ def main():
         print(f"{network} is now counted as yours ({args.own_file}).")
         return
     own = read_own(args.own_file)
+    if args.site != "csv":           # only the analyzer has usage counts to keep free of bots
+        print(render(summarize(read_lines(args.log_dir, args.site), max(args.days, 1), own=own)))
+        return
     try:
         mark_bots(args.bots_file, read_lines(args.log_dir), own)
     except OSError as problem:       # without sudo, say: the visits can still be shown

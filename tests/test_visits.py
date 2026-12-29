@@ -188,3 +188,10 @@ def test_bots_are_noted_without_addresses_and_old_days_are_kept(tmp_path):
     assert len(path.read_text(encoding="utf-8").splitlines()) == 3
     visits.mark_bots(path, [])                                                     # an empty log changes nothing
     assert len(path.read_text(encoding="utf-8").splitlines()) == 3
+
+
+def test_each_site_reads_its_own_log(tmp_path):
+    (tmp_path / "csv.log").write_text("one\n", encoding="utf-8")
+    (tmp_path / "videotour.log").write_text("two\n", encoding="utf-8")
+    assert [line.strip() for line in visits.read_lines(tmp_path)] == ["one"]
+    assert [line.strip() for line in visits.read_lines(tmp_path, "videotour")] == ["two"]
