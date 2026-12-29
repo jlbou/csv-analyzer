@@ -108,7 +108,7 @@ def test_no_resource_is_loaded_from_another_site(site, home):
 
 def test_no_inline_scripts_or_styles(site):
     """The site's Content-Security-Policy allows only files from the site itself."""
-    for name in ("index.html", "404.html"):
+    for name in ("index.html", "404.html", "csv-one-column.html", "es/csv-una-columna.html"):
         page = Page((site / name).read_text(encoding="utf-8"))
         assert not [a for t, a in page.tags if "style" in a], name
         for attrs in page.find("script"):
@@ -119,7 +119,7 @@ def test_no_inline_scripts_or_styles(site):
 def test_sitemap_robots_and_llms_txt(site):
     urls = [loc.text for loc in ET.parse(site / "sitemap.xml").getroot().iter()
             if loc.tag.endswith("loc")]
-    assert urls == [f"{SITE}/", f"{SITE}/es/", f"{SITE}/privacy", f"{SITE}/es/privacy"]
+    assert urls == [f"{SITE}/", f"{SITE}/es/", f"{SITE}/csv-one-column", f"{SITE}/es/csv-una-columna", f"{SITE}/privacy", f"{SITE}/es/privacy"]
     assert 'hreflang="es" href="https://csv.jlbou.dev/es/"' in (site / "sitemap.xml").read_text(encoding="utf-8")
     assert "<lastmod>" not in (site / "sitemap.xml").read_text(encoding="utf-8")   # no date it can't know
     robots = (site / "robots.txt").read_text(encoding="utf-8")
@@ -249,3 +249,53 @@ def test_the_problems_are_on_the_page_and_in_llms_txt(site, home, spanish):
     for title, _ in content.PROBLEMS:
         assert title in home.html and title in llms
     assert "La suma sale el doble" in spanish.html
+
+
+# ------------------------------------------------------------------- the guide
+
+GUIDES = {"en": "csv-one-column.html", "es": "es/csv-una-columna.html"}
+
+
+@pytest.mark.parametrize("lang", ["en", "es"])
+def test_the_guide_is_a_page_of_its_own(site, lang):
+    page = Page((site / GUIDES[lang]).read_text(encoding="utf-8"))
+    guide, address = content.for_language(lang).GUIDE, SITE + "/" + GUIDES[lang].removesuffix(".html")
+    assert page.h1 == [guide["H1"]] and f"<title>{guide['TITLE']}</title>" in page.html and len(guide["TITLE"]) <= 60
+    assert 70 <= len(page.find("meta", name="description")[0]["content"]) <= 160
+    assert page.find("link", rel="canonical")[0]["href"] == address == page.find("meta", property="og:url")[0]["content"]
+    assert {a["hreflang"]: a["href"] for a in page.find("link", rel="alternate")} == {
+        "en": f"{SITE}/csv-one-column", "es": f"{SITE}/es/csv-una-columna", "x-default": f"{SITE}/csv-one-column"}
+    assert not page.find("meta", name="robots") and json.loads(page.json_ld[0])["url"] == address
+    assert page.find("form", id="drop")[0]["action"] == content.for_language(lang).APP + "analyses"
+    assert "**" not in page.html and "`" not in page.html.split("<main")[1]
+    home = Page((site / ("index.html" if lang == "en" else "es/index.html")).read_text(encoding="utf-8"))
+    assert len(home.find("a", href=address.removeprefix(SITE))) == 2                      # the problems and the footer
+
+
+def test_the_guide_has_the_same_parts_in_both_languages():
+    english, spanish = (content.for_language(lang).GUIDE for lang in ("en", "es"))
+    assert set(english) == set(spanish)
+    assert [len(steps) for _, _, steps in english["SECTIONS"]] == [len(steps) for _, _, steps in spanish["SECTIONS"]]
+
+
+@pytest.mark.parametrize("lang", ["en", "es"])
+def test_the_tool_does_what_the_guide_says(lang):
+    """Columns split, amounts and accents right and the zeros of the codes kept."""
+    from csv_analyzer.utils.clean import CleanOptions, clean_data
+    from csv_analyzer.utils.loader import load_csv
+    from csv_analyzer.utils.types import apply_types, infer_column_types
+    header, first, second = content.for_language(lang).GUIDE["ROWS"]
+    separator = ";" if ";" in header else ","
+    raw = load_csv("\n".join([header, first, second, separator.join(["2026-11-05", "Málaga", "01002", "9,99" if separator == ";" else "9.99"])]).encode()).df
+    types = infer_column_types(raw)
+    typed = apply_types(raw, types)[0]
+    cleaned, _ = clean_data(raw, typed, types, CleanOptions())
+    assert typed.iloc[:, 3].tolist() == [1234.5, 3.5, 9.99]             # where Excel may read 123450
+    assert cleaned.iloc[:, 2].tolist() == [first.split(separator)[2], second.split(separator)[2], "01002"]
+    assert cleaned.iloc[2, 1] == "Málaga" and types[cleaned.columns[3]].value == "numeric"
+
+
+def test_the_guide_counts_as_a_page_in_the_visits():
+    source = (Path(__file__).resolve().parents[1] / "deploy" / "visits.py").read_text(encoding="utf-8")
+    for lang in ("en", "es"):
+        assert f"^{content.guide_path(lang)}$" in source

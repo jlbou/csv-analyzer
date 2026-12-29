@@ -141,6 +141,28 @@ details p { margin: 12px 0 0; color: #3D4C44; }
 
 .h1-small { margin: 0; font-size: 44px; letter-spacing: -0.02em; font-weight: 600; }
 
+/* Guide */
+.guide-link { margin: 24px 0 0; }
+.guide { padding-top: 72px; padding-bottom: 96px; }
+.guide h1 { line-height: 1.08; }
+.guide h2 { margin: 56px 0 0; font-size: 28px; letter-spacing: -0.015em; font-weight: 600; }
+.guide > p:not(.lead) { margin: 12px 0 0; max-width: 40em; }
+.guide .guide-skip { margin-top: 16px; }
+.guide ol { margin: 16px 0 0; padding-left: 28px; max-width: 40em; }
+.guide li { margin-top: 10px; padding-left: 4px; }
+.guide li::marker { color: #0B6B52; font-weight: 600; }
+.guide strong { font-weight: 600; }
+.guide .types td:first-child { white-space: nowrap; }
+.sheets { display: grid; gap: 24px; margin-top: 40px; }
+.sheets figure { margin: 0; min-width: 0; overflow-x: auto; }
+.sheets figcaption { margin-bottom: 8px; font-weight: 600; }
+.sheet { border-collapse: collapse; width: 100%; background: #FFFFFF; font-size: 15px; }
+.sheet th, .sheet td { border: 1px solid #C9D6CF; padding: 6px 12px; text-align: left; white-space: nowrap; }
+.sheet th, .sheet thead td { background: #E1E8E3; color: #55645C; font-weight: 500; text-align: center; }
+.sheet tr > :first-child { width: 40px; }
+.sheet .wrong { background: #FCEBD8; color: #8A4B0F; font-weight: 600; }
+.guide > p.guide-warning:not(.lead) { margin-top: 24px; padding: 16px 20px; border-radius: 8px; background: #FCEBD8; color: #5E330A; max-width: none; }
+
 /* Footer */
 .footer { border-top: 1px solid #C9D6CF; }
 .footer-row { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; padding-top: 28px; padding-bottom: 28px;
@@ -153,6 +175,9 @@ details p { margin: 12px 0 0; color: #3D4C44; }
   .section h2 { font-size: 32px; }
   .hero-row { padding-top: 48px; padding-bottom: 56px; gap: 40px; }
   .typed { margin-left: 12px; }
+  .sheet { font-size: 13px; }
+  .sheet th, .sheet td { padding: 6px 8px; }
+  .sheet tr > :first-child { width: 28px; }
   .problem { grid-template-columns: 1fr; }
   .nav-links a:not(.btn):not(.nav-lang) { display: none; }
 }

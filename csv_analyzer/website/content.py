@@ -125,6 +125,88 @@ _EN = dict(
         ("Who made it?",
          f"{AUTHOR}, a data engineering student. The code is open source on GitHub."),
     ],
+    FOOTER_GUIDE="CSV opens in one column",
+    GUIDE_TEASER="Is Excel putting the whole file in one column?",
+    GUIDE_TEASER_LINK="How to fix it in Excel itself",
+    GUIDE=dict(
+        SLUG="csv-one-column",
+        TITLE="Excel opens a CSV in one column: how to fix it",
+        DESCRIPTION=("Why Excel puts a whole CSV in column A and how to split it without it changing your amounts, "
+                     "postcodes or accents. Step by step."),
+        H1="Excel opens your CSV in one column",
+        LEAD=("The file is almost certainly fine. Its columns are separated by one character and your Excel expects "
+              "another. Import the file instead of opening it, and look at the amounts before you load it."),
+        SKIP="Would you rather not touch Excel? Drop the file here.",
+        ROWS=["date;city;postcode;amount", "2026-11-03;Dresden;01067;1234,50", "2026-11-04;Leipzig;04109;3,50"],
+        SHEETS=[
+            ("What you see", None),
+            ("What you may get if you import it and press Load", [
+                ["date", "city", "postcode", "amount"],
+                ["03/11/2026", "Dresden", "!1067", "!123450"], ["04/11/2026", "Leipzig", "!4109", "!350"]]),
+            ("What it should be", [
+                ["date", "city", "postcode", "amount"],
+                ["2026-11-03", "Dresden", "01067", "1234.5"], ["2026-11-04", "Leipzig", "04109", "3.5"]]),
+        ],
+        WARNING=("**Watch the amounts.** If the file says `1234,50` and your Excel uses a decimal point, importing it can "
+                 "give you `123450`: a hundred times more, without a word. The same happens the other way round."),
+        SECTIONS=[
+            ("Why it happens",
+             ["CSV stands for comma-separated values, but not every CSV has commas. Where the comma is the decimal "
+              "mark, as in Spain, Germany or France, programs separate the columns with semicolons.",
+              "When you double-click a CSV, Excel splits it by the list separator set in Windows for your region: a "
+              "comma in the UK and the US, a semicolon in most of Europe. If the file has the other one, every line "
+              "goes whole into column A."], []),
+            ("Import it instead of opening it",
+             ["This works whatever the file uses and changes nothing on your computer."],
+             ["Open Excel with a blank workbook. Don’t double-click the CSV.",
+              "At the top, on the **Data** tab, click **Get Data**, **From File**, **From Text/CSV**.",
+              "Pick the file and click **Import**.",
+              "In the preview, look at **Delimiter**. If the columns aren’t split, choose **Semicolon** or **Comma**.",
+              "If accents look wrong, choose **65001: Unicode (UTF-8)** in **File Origin**.",
+              "Compare the amounts and the codes with the file. If they are the same, click **Load** and you are done. "
+              "If not, go on below."]),
+            ("If the amounts or the codes have changed",
+             ["In that same window you can undo what Excel guessed and tell it how the numbers are written."],
+             ["Instead of **Load**, click **Transform Data**. Another window opens.",
+              "On the right, in **Applied Steps**, click the X beside **Changed Type**. The values are again those in "
+              "the file.",
+              "Right-click the title of the column with the amounts, open **Change Type** and choose the last option, "
+              "**Using Locale**.",
+              "Choose **Decimal Number** and a locale that writes them like the file: **German (Germany)** for "
+              "`1234,50`, **English (United States)** for `1234.50`. Click **OK**.",
+              "Click **Close & Load**, at the top left. The rest, dates included, stays as text, just as "
+              "it was in the file."]),
+            ("If it is already open in one column",
+             ["You can split the column where it is, as long as the columns to its right are empty: Excel writes over "
+              "them. It doesn’t repair accents, and `01067` still becomes 1067. For that, import the file."],
+             ["Click the letter **A** to select the whole column.",
+              "At the top, on the **Data** tab, click **Text to Columns**.",
+              "Choose **Delimited** and click **Next**.",
+              "Tick **Semicolon** or **Comma**, whichever your file has, and click **Finish**."]),
+            ("Changing the separator in Windows",
+             ["There is another way: in the Windows region settings, **Additional settings**, change **List "
+              "separator**. We wouldn’t start there. It affects every program on the computer, and the files that open "
+              "well today will be the ones that break."], []),
+        ],
+        CHECK_TITLE="Before you save, check these",
+        CHECK_LEAD=("If you save the CSV after Excel has changed something, the change stays in the file. Keep the "
+                    "original and save your work as .xlsx."),
+        CHECK_HEAD=["In the file", "In Excel", "What to do"],
+        CHECKS=[
+            ("01067", "1067", "Import it and remove the **Changed Type** step."),
+            ("1-2", "a date", "The same. It happens with sizes, scores and references."),
+            ("1234,50", "123450, or text that won’t add up",
+             "Import it, remove **Changed Type** and set the column’s type **Using Locale**."),
+            ("José", "JosÃ©", "Import it with **65001: Unicode (UTF-8)** in **File Origin**."),
+            ("12345678901234567", "1.23457E+16, without its last digits",
+             "Import it and remove **Changed Type**: Excel keeps only 15 digits of a number."),
+        ],
+        NOTE="Menu names from Excel for Windows in English. In other versions they may differ slightly.",
+        DROP_TITLE="Or drop it here",
+        DROP_TEXT=("CSV Checkup works out the separator, the decimal mark and the accents, keeps the zeros at the start of "
+                   "codes, tells you what looks wrong and gives you back an Excel file with real columns. Free, no "
+                   "sign-up."),
+    ),
     FOOTER=f"{NAME}, an open-source project by {AUTHOR}",
     PRIVACY="Privacy",
     SOURCE="Source code",
@@ -246,6 +328,91 @@ _ES = dict(
         ("¿Quién lo ha hecho?",
          f"{AUTHOR}, estudiante de ingeniería de datos. El código es abierto y está en GitHub."),
     ],
+    FOOTER_GUIDE="El CSV se abre en una columna",
+    GUIDE_TEASER="¿Excel mete todo el archivo en una sola columna?",
+    GUIDE_TEASER_LINK="Cómo arreglarlo en el propio Excel",
+    GUIDE=dict(
+        SLUG="csv-una-columna",
+        TITLE="Excel abre el CSV en una sola columna: cómo arreglarlo",
+        DESCRIPTION=("Por qué Excel mete todo un CSV en la columna A y cómo separarlo sin que te cambie los importes, los "
+                     "códigos postales ni los acentos. Paso a paso."),
+        H1="Excel abre tu CSV en una sola columna",
+        LEAD=("Lo más probable es que el archivo esté bien: sus columnas van separadas por comas y tu Excel espera "
+              "puntos y comas. Impórtalo en lugar de abrirlo, y mira los importes antes de cargarlo."),
+        SKIP="¿Prefieres no tocar Excel? Sube el archivo aquí.",
+        ROWS=["fecha,ciudad,cp,importe", "2026-11-03,Barcelona,08001,1234.50", "2026-11-04,Badalona,08911,3.50"],
+        SHEETS=[
+            ("Lo que ves", None),
+            ("Lo que puede salir si lo importas y pulsas Cargar", [
+                ["fecha", "ciudad", "cp", "importe"],
+                ["03/11/2026", "Barcelona", "!8001", "!123450"], ["04/11/2026", "Badalona", "!8911", "!350"]]),
+            ("Lo que debería salir", [
+                ["fecha", "ciudad", "cp", "importe"],
+                ["2026-11-03", "Barcelona", "08001", "1234,5"], ["2026-11-04", "Badalona", "08911", "3,5"]]),
+        ],
+        WARNING=("**Cuidado con los importes.** Si el archivo trae `1234.50`, un Excel en español puede leer `123450` al "
+                 "importarlo: cien veces más, y sin avisar. Toma el punto por separador de miles."),
+        SECTIONS=[
+            ("Por qué pasa",
+             ["CSV significa «valores separados por comas». En España la coma ya es el signo decimal, así que Excel "
+              "separa las columnas con punto y coma. Muchos programas y webs, sobre todo los que vienen del inglés, "
+              "exportan con comas.",
+              "Al hacer doble clic en un CSV, Excel usa el separador que Windows tiene para tu región. Si el archivo "
+              "trae el otro, cada línea acaba entera en la columna A."], []),
+            ("Impórtalo en lugar de abrirlo",
+             ["Funciona con cualquier separador y no cambia nada en tu ordenador."],
+             ["Abre Excel con un libro en blanco. No hagas doble clic en el CSV.",
+              "Arriba, en la pestaña **Datos**, pulsa **Obtener datos**, **De un archivo**, **De texto/CSV**.",
+              "Elige el archivo y pulsa **Importar**.",
+              "En la vista previa, mira **Delimitador**. Si las columnas no salen separadas, elige **Coma** o **Punto "
+              "y coma**.",
+              "Si los acentos salen mal, elige **65001: Unicode (UTF-8)** en **Origen de archivo**.",
+              "Compara los importes y los códigos con los del archivo. Si están igual, pulsa **Cargar** y ya está. Si "
+              "han cambiado, sigue con el apartado siguiente."]),
+            ("Si han cambiado los importes o los códigos",
+             ["En esa misma ventana puedes deshacer lo que Excel ha adivinado y decirle cómo están escritos los "
+              "números."],
+             ["En lugar de **Cargar**, pulsa **Transformar datos**. Se abre otra ventana.",
+              "A la derecha, en **Pasos aplicados**, pulsa la X de **Tipo cambiado**. Los valores vuelven a ser los del "
+              "archivo.",
+              "Haz clic derecho en el título de la columna de importes, entra en **Cambiar tipo** y elige la última "
+              "opción, la de la configuración regional.",
+              "Elige **Número decimal** y, como configuración regional, **Inglés (Estados Unidos)**, que escribe los "
+              "decimales con punto. Pulsa **Aceptar**.",
+              "Pulsa **Cerrar y cargar**, arriba a la izquierda. Lo demás, fechas incluidas, se queda como texto, "
+              "tal como estaba en el archivo."]),
+            ("Si ya lo tienes abierto en una columna",
+             ["Puedes separar la columna ahí mismo, siempre que las de su derecha estén vacías: Excel escribe encima. "
+              "No arregla los acentos, y `08001` pasa a ser 8001. Para eso, importa el archivo."],
+             ["Haz clic en la letra **A** para seleccionar toda la columna.",
+              "Arriba, en la pestaña **Datos**, pulsa **Texto en columnas**.",
+              "Elige **Delimitados** y pulsa **Siguiente**.",
+              "Marca **Coma** o **Punto y coma**, el que tenga tu archivo, y pulsa **Finalizar**."]),
+            ("Cambiar el separador en Windows",
+             ["Hay otra forma: en la configuración de región de Windows, **Configuración adicional**, cambiar el "
+              "**Separador de listas**. No empezaríamos por ahí. Afecta a todos los programas del ordenador, y los "
+              "archivos que hoy se abren bien serán los que se abran mal."], []),
+        ],
+        CHECK_TITLE="Antes de guardar, revisa esto",
+        CHECK_LEAD=("Si guardas el CSV después de que Excel haya cambiado algo, el cambio se queda en el archivo. "
+                    "Conserva el original y guarda tu trabajo como .xlsx."),
+        CHECK_HEAD=["En el archivo", "En Excel", "Qué hacer"],
+        CHECKS=[
+            ("08001", "8001", "Impórtalo y quita el paso **Tipo cambiado**."),
+            ("1-2", "01-feb", "Lo mismo. Pasa con tallas, resultados y referencias."),
+            ("1234.50", "123450, o texto que no suma",
+             "Impórtalo, quita **Tipo cambiado** y cambia el tipo de la columna con la configuración regional de "
+             "inglés."),
+            ("José", "JosÃ©", "Impórtalo con **65001: Unicode (UTF-8)** en **Origen de archivo**."),
+            ("12345678901234567", "1,23457E+16, sin las últimas cifras",
+             "Impórtalo y quita **Tipo cambiado**: Excel solo guarda 15 cifras de un número."),
+        ],
+        NOTE="Pasos comprobados en Excel para Windows en español, en diciembre de 2026. En otras versiones algún nombre puede variar.",
+        DROP_TITLE="O súbelo aquí",
+        DROP_TEXT=("CSV Checkup reconoce el separador, el signo decimal y los acentos, conserva los ceros iniciales de los "
+                   "códigos, te dice qué parece estar mal y te devuelve un Excel con las columnas separadas. Gratis y "
+                   "sin registro."),
+    ),
     FOOTER=f"{NAME}, un proyecto de código abierto de {AUTHOR}",
     PRIVACY="Privacidad",
     SOURCE="Código fuente",
@@ -271,13 +438,19 @@ ART_ROWS = [("2026-11-03", "Barcelona", "+34 612 345 678", "1234.50"),
             ("2026-11-16", "Barcelona", "655 443 322", "12.90")]
 
 
+def guide_path(lang: str) -> str:
+    """/csv-one-column, /es/csv-una-columna: each language's address in its own words."""
+    return f"{PREFIX[lang]}/{LANGUAGES[lang]['GUIDE']['SLUG']}"
+
+
 def for_language(lang: str) -> SimpleNamespace:
     """The site's words in one language, plus the names shared by all (NAME, SOURCE_URL...)."""
     words = LANGUAGES[lang]
     prefix = PREFIX[lang]
     return SimpleNamespace(**words, NAME=NAME, AUTHOR=AUTHOR, AUTHOR_URL=AUTHOR_URL, SOURCE_URL=SOURCE_URL,
                            MAX_UPLOAD_MB=MAX_UPLOAD_MB, ART_ROWS=ART_ROWS, PREFIX=prefix, HOME=f"{prefix}/",
-                           APP=f"{prefix}/app/", PRIVACY_URL=f"{prefix}/privacy")
+                           APP=f"{prefix}/app/", PRIVACY_URL=f"{prefix}/privacy",
+                           GUIDE_URL=guide_path(lang))
 
 
 # English, as module names: what older code and the tests read (content.TITLE, content.FAQ...).

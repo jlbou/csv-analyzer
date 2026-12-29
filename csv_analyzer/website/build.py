@@ -2,7 +2,7 @@
 
     python -m csv_analyzer.website.build --out /path/to/folder
 
-Writes the landing page and a 404 page in every language (English at /, Spanish at /es/),
+Writes the landing page, a guide and a 404 page in every language (English at /, Spanish at /es/),
 sitemap.xml, robots.txt, llms.txt and the static assets. Everything is plain files: crawlers and AI assistants get the full text without
 running JavaScript.
 """
@@ -23,8 +23,10 @@ from csv_analyzer.website import content
 
 HERE = Path(__file__).resolve().parent
 SITE_URL = os.environ.get("SITE_URL", "https://csv.jlbou.dev").rstrip("/")
-# Pages listed in the sitemap, per language (privacy is served by Caddy).
-PAGES = ["/", "/privacy"]
+# Pages listed in the sitemap: each one's address in every language (privacy is served by Caddy).
+PAGES = [{lang: f"{prefix}/" for lang, prefix in content.PREFIX.items()},
+         {lang: content.guide_path(lang) for lang in content.PREFIX},
+         {lang: f"{prefix}/privacy" for lang, prefix in content.PREFIX.items()}]
 
 
 def plain(text_with_code: str) -> str:
@@ -33,9 +35,12 @@ def plain(text_with_code: str) -> str:
 
 
 def with_code(text_with_code: str) -> Markup:
-    """`pipx install x` -> <code>pipx install x</code>, the rest escaped (a Jinja filter)."""
-    parts = re.split(r"`([^`]*)`", text_with_code)
-    return Markup("".join(f"<code>{escape(p)}</code>" if i % 2 else str(escape(p)) for i, p in enumerate(parts)))
+    """`x` -> <code>x</code> and **x** -> <strong>x</strong> (the name of a button, say), the rest
+    escaped (a Jinja filter)."""
+    parts = re.split(r"(`[^`]*`|\*\*[^*]+\*\*)", text_with_code)
+    return Markup("".join(
+        f"<code>{escape(p[1:-1])}</code>" if p.startswith("`") else
+        f"<strong>{escape(p[2:-2])}</strong>" if p.startswith("**") else str(escape(p)) for p in parts))
 
 
 def structured_data(site_url: str, lang: str = "en") -> str:
@@ -72,6 +77,16 @@ def structured_data(site_url: str, lang: str = "en") -> str:
     return json.dumps(data, ensure_ascii=False, indent=1).replace("</", "<\\/")
 
 
+def guide_data(site_url: str, lang: str) -> str:
+    """JSON-LD of the guide."""
+    c = content.for_language(lang)
+    data = {"@context": "https://schema.org", "@type": "TechArticle", "headline": c.GUIDE["H1"], "inLanguage": lang,
+            "description": c.GUIDE["DESCRIPTION"], "url": f"{site_url}{c.GUIDE_URL}",
+            "image": f"{site_url}/static/{c.OG_IMAGE}",
+            "author": {"@type": "Person", "name": c.AUTHOR, "url": c.AUTHOR_URL}}
+    return json.dumps(data, ensure_ascii=False, indent=1).replace("</", "<\\/")
+
+
 def llms_txt(site_url: str) -> str:
     """A plain summary for AI assistants (see llmstxt.org)."""
     lines = [f"# {content.NAME}", "", f"> {content.DESCRIPTION}", "",
@@ -85,6 +100,7 @@ def llms_txt(site_url: str) -> str:
     for q, a in content.FAQ:
         lines += [f"### {q}", "", a, ""]
     lines += ["## Links", "",
+              f"- [{content.GUIDE['H1']}]({site_url}{content.guide_path('en')}): {content.GUIDE['DESCRIPTION']}",
               f"- [Privacy]({site_url}/privacy): what is kept and for how long",
               f"- [Source code]({content.SOURCE_URL})",
               f"- [En español]({site_url}/es/): the same site and tool in Spanish ({site_url}/es/app/)", ""]
@@ -96,12 +112,12 @@ def sitemap(site_url: str) -> str:
     No <lastmod>: the build only knows the day it runs, not when a page last changed, and
     Google ignores a lastmod that changes with every deploy (and trusts the site less)."""
     entries = []
-    for path in PAGES:
+    for page in PAGES:
         alternates = "".join(
-            f'    <xhtml:link rel="alternate" hreflang="{lang}" href="{site_url}{prefix}{path}"/>\n'
-            for lang, prefix in content.PREFIX.items())
-        for prefix in content.PREFIX.values():
-            entries.append(f"  <url><loc>{site_url}{prefix}{path}</loc>\n"
+            f'    <xhtml:link rel="alternate" hreflang="{lang}" href="{site_url}{path}"/>\n'
+            for lang, path in page.items())
+        for path in page.values():
+            entries.append(f"  <url><loc>{site_url}{path}</loc>\n"
                            f"{alternates}  </url>\n")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
@@ -156,6 +172,16 @@ def build(out: Path, site_url: str = SITE_URL, today: date | None = None) -> lis
             **context, canonical=f"{site_url}{prefix}/")
         files[f"{folder}/404.html" if folder else "404.html"] = env.get_template("404.html").render(
             **context, canonical=None)
+        # The guide: a page about one problem people look for, with the drop zone at the end.
+        files[f"{c.GUIDE_URL.lstrip('/')}.html"] = env.get_template("guide.html").render(**{
+            **context, "g": c.GUIDE, "canonical": f"{site_url}{c.GUIDE_URL}",
+            "page_title": c.GUIDE["TITLE"], "page_description": c.GUIDE["DESCRIPTION"],
+            "structured_data": guide_data(site_url, lang),
+            "alternates": [{"lang": other, "url": f"{site_url}{content.guide_path(other)}"} for other in content.PREFIX],
+            "x_default": f"{site_url}{content.guide_path('en')}",
+            "others": [{"lang": other, "name": content.LANGUAGE_NAMES[other], "path": content.guide_path(other)}
+                       for other in content.PREFIX if other != lang],
+        })
     written = []
     for name, page in files.items():
         path = out / name

@@ -1,0 +1,13 @@
+{# The drop zone, driven by landing.js: one per page. #}
+<form id="drop" class="drop" action="{{ c.APP }}analyses" method="post" enctype="multipart/form-data"{% for name, value in drop_messages.items() %} data-{{ name }}="{{ value }}"{% endfor %}>
+  <svg class="drop-icon" width="44" height="44" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h20l10 10v34H14z"/><path d="M34 6v10h10"/><path d="M29 42V26M22 33l7-7 7 7"/></svg>
+  <div class="drop-text">
+    <p class="drop-title" id="drop-title">{{ c.DROP }}</p>
+    <p class="drop-hint" id="drop-hint">{{ c.DROP_HINT }}</p>
+  </div>
+  <label class="btn btn-primary file-btn">{{ c.CHOOSE }}
+    <input id="file" type="file" name="file" accept=".csv,.tsv,.txt,.gz,.xlsx,.xls,.ods" required>
+  </label>
+  <noscript><button class="btn btn-dark" type="submit">{{ c.ANALYZE }}</button></noscript>
+</form>
+<p class="drop-error" id="drop-error" role="alert" hidden></p>

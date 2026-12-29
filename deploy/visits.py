@@ -58,7 +58,7 @@ ANALYSIS_PAGE = re.compile(r"^(/beta|/app|/es/app)/a/[^/]+")
 PAGE_FILES = re.compile(r"^/(app/|beta/)?static/")   # what only a real browser loads with a page
 # The pages the site has: anything else (sellers.json, humans.txt, ...) is a crawler checking
 # for a file, not a page someone reads, whatever status it got.
-SITE_PAGES = re.compile(r"^(/|/es/?|/privacy|/es/privacy|/404\.html)$|^(/es)?/app(/|$)|^/beta(/|$)")
+SITE_PAGES = re.compile(r"^(/|/es/?|/privacy|/es/privacy|/404\.html)$|^/csv-one-column$|^/es/csv-una-columna$|^(/es)?/app(/|$)|^/beta(/|$)")
 OWN_SITE = "jlbou.dev"
 # Addresses a browser asks for on its own, or that stop existing: a 404 there is nobody guessing.
 NOT_A_GUESS = re.compile(r"^/(static/|app/static/|beta/static/|favicon|apple-touch-icon|robots\.txt|sitemap\.xml|"

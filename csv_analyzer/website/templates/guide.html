@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ structured_data|safe }}
+</script>
+<script src="{{ asset('landing.js') }}" defer></script>
+{% endblock %}
+{% block main %}
+<article class="narrow guide">
+  <h1 class="h1-small">{{ g.H1 }}</h1>
+  <p class="lead">{{ g.LEAD }}</p>
+  <p class="guide-skip"><a href="#drop">{{ g.SKIP }}</a></p>
+
+  <div class="sheets">
+    {% for title, rows in g.SHEETS %}
+    <figure>
+      <figcaption>{{ title }}</figcaption>
+      <table class="sheet">
+        <thead><tr><td></td>{% for letter in ("ABCD" if rows else "AB") %}<th scope="col">{{ letter }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% if rows %}
+        {% for row in rows %}
+          <tr><th scope="row">{{ loop.index }}</th>{% for value in row %}<td{% if value.startswith("!") %} class="wrong"{% endif %}>{{ value.lstrip("!") }}</td>{% endfor %}</tr>
+        {% endfor %}
+        {% else %}
+        {% for line in g.ROWS %}
+          <tr><th scope="row">{{ loop.index }}</th><td>{{ line }}</td><td></td></tr>
+        {% endfor %}
+        {% endif %}
+        </tbody>
+      </table>
+    </figure>
+    {% endfor %}
+  </div>
+  <p class="guide-warning">{{ g.WARNING|code }}</p>
+
+  {% for title, paragraphs, steps in g.SECTIONS %}
+  <h2>{{ title }}</h2>
+  {% for paragraph in paragraphs %}
+  <p>{{ paragraph|code }}</p>
+  {% endfor %}
+  {% if steps %}
+  <ol>
+    {% for step in steps %}
+    <li>{{ step|code }}</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% endfor %}
+
+  <h2>{{ g.CHECK_TITLE }}</h2>
+  <p>{{ g.CHECK_LEAD }}</p>
+  <div class="table-box">
+    <table class="types">
+      <thead><tr>{% for head in g.CHECK_HEAD %}<th scope="col">{{ head }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for value, becomes, fix in g.CHECKS %}
+        <tr><td><code>{{ value }}</code></td><td>{{ becomes }}</td><td>{{ fix|code }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small">{{ g.NOTE }}</p>
+
+  <h2>{{ g.DROP_TITLE }}</h2>
+  <p>{{ g.DROP_TEXT }}</p>
+  {% include "_drop.html" %}
+</article>
+{% endblock %}

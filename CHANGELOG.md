@@ -4,6 +4,7 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ## Unreleased
 
+- Site: a guide to what to do when Excel opens a CSV in one column, in English and Spanish.
 - Server: `visits` and `usage` leave out scanners that load pages like a browser but also try addresses that don't exist.
 
 ## 0.8.0 — 2026-12-28
